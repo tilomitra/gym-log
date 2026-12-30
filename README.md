@@ -1,25 +1,113 @@
+<div align="center">
+
+<img src="screenshots/readme/icon.png" width="112" alt="Gym Log app icon">
+
 # Gym Log
 
-An offline SwiftUI workout log for iPhone running iOS 26 or later. Start Full Body A or B, or make an open workout. Choose **Open workout** or **Add exercise** to search the 19 built-in exercises by name, muscle or equipment. Try `RDL` for Romanian deadlift or `quads` for hack squat and leg extension. Each exercise includes a silent 3D demonstration, technique cues and personal setup notes.
+**A quiet, offline workout log for iPhone.**<br>
+Log a set in one tap, rest, and see what you lifted last time.
 
-[Install and distribute with TestFlight](TESTFLIGHT.md) · [Release checks](https://github.com/tilomitra/gym-log/actions/workflows/ios.yml) · [Design references](design/v3/)
+[![Build](https://img.shields.io/github/actions/workflow/status/tilomitra/gym-log/ios.yml?branch=main&label=build)](https://github.com/tilomitra/gym-log/actions/workflows/ios.yml)
+[![iOS 26+](https://img.shields.io/badge/iOS-26%2B-black)](#getting-started)
+[![SwiftUI](https://img.shields.io/badge/SwiftUI-no%20dependencies-black)](#architecture)
+[![MIT License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
-## Run on iPhone
+[Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Contributing](#contributing)
 
-Open `GymLog.xcodeproj` in Xcode 26 or later. Choose the GymLog scheme and an iPhone simulator, then click Run. For a device, sign into Xcode with your Apple Account, select the GymLog target and choose your team under Signing & Capabilities, then do the same for GymLogWidgets. Connect and select your iPhone, enable Developer Mode if prompted and click Run. Use the same team and bundle identifier for updates.
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with the next routine, this week’s workouts and the exercise list"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of leg press, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
 
-## Use the app
+</div>
 
-- Switch routines with the arrows next to Start workout. Use the sun or moon to switch themes, or select System in Settings. Settings also controls pounds or kilograms, weekly goals and rest duration.
-- Tap the exercise animation to see instructions or save a seat setting. Tap the arrows beside the exercise name to switch exercises or add one. Tap a weight or rep count to enter a value directly. Dumbbell weights are per hand.
-- The logger suggests values from the corresponding set last time. Tap a completed set to correct or remove it. After three sets, the next unfinished exercise is suggested. You can switch exercises or log extra sets at any time.
-- Tap the timer to pause and resume, adjust by 15 seconds, or skip rest. Undo takes the last set back to the editor. The down arrow minimizes a workout. Resume returns to the active session. Set rest to zero to turn the timer off.
-- Finish and save to review the recap. Only logged sets count. Progress shows per-session max weights, volume and weekly muscle coverage. The chart plots workouts in order. The change compares the first and most recent sessions in the selected period. Volume sums logged weight times reps. Each set counts once toward its primary group. Custom exercises count in totals and are listed separately.
-- History shows each saved workout. Deleting one recalculates records. Workouts and settings stay on the phone. There is no cloud sync. Deleting the app can remove your history.
-- Two widgets are available for the Home Screen and Lock Screen. **Workout** shows your next routine, or the current set and rest timer during a workout. **This week** counts workouts against your weekly goal. Tap either one to open that part of the app.
+## Features
 
-## Development
+- **Fast logging.** Weight and reps start from the same set last time. Adjust with the steppers or type a value, then log it.
+- **Rest timer.** Starts after each set. Pause it, add or remove 15 seconds, or skip it.
+- **Routines or your own plan.** Start Full Body A or B, or open an empty workout and add exercises as you go.
+- **19 exercises, all animated.** Each has a looping 3D demonstration, three technique cues and room for your setup notes. Add custom exercises for anything else.
+- **Records.** A new max weight turns red as soon as you log it, and again in the workout recap.
+- **Pounds or kilograms, light or dark.** Switch either at any time.
+- **Private by design.** No account, network access, analytics or ads. Your log stays on your iPhone.
 
-Run `bash scripts/check-release.sh` on macOS for model tests and an unsigned Release archive. GitHub Actions runs the same check. After [one-time setup](TESTFLIGHT.md), each successful push to main also uploads a signed build to TestFlight. No third-party runtime dependencies are required. The native app uses AVFoundation and a bundled Anton font. The WebAssembly preview uses the same Swift sources with simplified vector artwork, system fonts and projected poses in place of native video. Preview data is temporary.
+### See your progress
 
-The original design boards are references with sample data. The iPhone app starts empty. The Blender scenes and render tools under `design/` are optional for development.
+Follow max weight and volume over 4, 8 or 12 weeks, or all time. The muscle map shows which groups you trained this week.
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/progress-dark.png"><img src="screenshots/readme/progress-light.png" width="30%" alt="Strength chart for chest press over eight weeks, with personal bests"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/muscles-dark.png"><img src="screenshots/readme/muscles-light.png" width="30%" alt="Muscle map shaded by the sets done this week"></picture>
+
+</div>
+
+### Widgets
+
+**Workout** shows your next routine, or the current exercise and rest timer during a workout. **This week** counts workouts against your weekly goal. Both come in Home Screen and Lock Screen sizes.
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/widgets-dark.png"><img src="screenshots/readme/widgets-light.png" width="70%" alt="This week and Workout widgets on the Home Screen, with a rest timer running"></picture>
+
+</div>
+
+## Getting started
+
+You need a Mac with **Xcode 26** or later. Gym Log runs on **iOS 26** or later and is not on the App Store, so you build it yourself.
+
+```sh
+git clone https://github.com/tilomitra/gym-log.git
+cd gym-log
+open GymLog.xcodeproj
+```
+
+**In the simulator:** choose the GymLog scheme and an iPhone, then click Run.
+
+**On your iPhone:**
+
+1. Sign in to Xcode with your Apple Account.
+2. Under Signing & Capabilities, choose your team for both the **GymLog** and **GymLogWidgets** targets.
+3. If the identifiers are taken, use your own. [TESTFLIGHT.md](TESTFLIGHT.md) lists each place to change.
+4. Connect your iPhone, turn on Developer Mode if asked, and click Run.
+
+To send builds to testers from GitHub Actions, follow [TESTFLIGHT.md](TESTFLIGHT.md).
+
+> [!IMPORTANT]
+> There is no cloud sync or export. Deleting the app can delete your history.
+
+## Good to know
+
+- Dumbbell weights are per hand, in the log and in volume totals.
+- Tap a logged set to correct or delete it. **Undo** on the rest screen takes back the last one.
+- After three sets, Gym Log suggests the next unfinished exercise. You can switch or add sets whenever you like.
+- Set Auto rest to **Off** in Settings to stop the timer from starting.
+- Search understands names, muscles and equipment. Try `RDL` or `machine quads`.
+- Each set counts once, toward the exercise’s main muscle group.
+
+## Architecture
+
+Gym Log is plain SwiftUI with no third-party runtime dependencies.
+
+| Path | What it holds |
+|---|---|
+| [`GymLog/Sources/Log.swift`](GymLog/Sources/Log.swift) | The model: exercises, routines, workouts, records and storage. Foundation only |
+| [`GymLog/Sources/`](GymLog/Sources) | The app: one `GymLog` view, extended by a file per area |
+| [`GymLog/Widgets/`](GymLog/Widgets) | The WidgetKit extension, which reads a copy of the log through an App Group |
+| [`Tests/`](Tests) | Model, bundled media and signing checks |
+| [`design/`](design) | Blender scenes and render tools for the demonstrations, plus [design references](design/v3/) |
+
+The same sources also build a WebAssembly preview, which uses vector sketches in place of video. [CLAUDE.md](CLAUDE.md) covers navigation, data rules and how to add an exercise in detail.
+
+## Contributing
+
+[Issues](https://github.com/tilomitra/gym-log/issues) and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach.
+
+Before you open a pull request, run the checks that CI runs:
+
+```sh
+bash scripts/check-release.sh
+python3 Tests/test_signing.py
+```
+
+Two rules protect people’s saved workouts: new stored properties must be optional, and exercise ids and their order never change.
+
+## License
+
+[MIT](LICENSE) © Tilo Mitra. The bundled fonts keep their own [SIL Open Font License](GymLog/Resources/Anton-OFL.txt).
