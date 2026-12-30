@@ -37,7 +37,7 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 **Model: `Log.swift`.** Foundation only; keep SwiftUI/UIKit out so the tests still compile. It holds the exercise `library`, `routines`/`plans`, `Workout`, `Logbook` and formatting helpers. Rest-timer methods take the current time as a parameter (`at: now`) for testability.
 
-**UI: one `GymLog` view.** Declared in `GymLog.swift` with all `@State`, theme colors and shared components (`text`, `figure`, `primary`, `quiet`, `circle`, `segment`). `Workout.swift`, `Rest.swift` and `Stats.swift` add screens and actions as `extension GymLog`.
+**UI: one `GymLog` view.** Declared in `GymLog.swift` with all `@State`, theme colors and shared components (`text`, `figure`, `primary`, `quiet`, `circle`, `segment`). `Workout.swift`, `Rest.swift`, `Stats.swift` and `Health.swift` add screens and actions as `extension GymLog`.
 
 **Navigation (iOS).** `go("...")` is the only way to move. `page` is the visible destination, `root` the screen under any sheet or alert, and `tab` the selected tab. Native containers are derived from these:
 - Tabs (`Train`, `Progress`, `History`, `Library`) are a system `TabView`, each with its own `NavigationStack`. `Library` is the search tab. `Details` is pushed on the current tab.
@@ -50,6 +50,8 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 **Persistence.** The whole `Logbook`, including the workout in progress, is one JSON value in `UserDefaults` under `gym-log.book.1`, saved on any change to `book`. `load()` falls back to an empty `Logbook` if decoding fails, so an incompatible model change silently loses the user's history. New stored properties must be optional (a default value alone does not make synthesized `Codable` tolerate a missing key); `Tests/main.swift` has a legacy-data check to extend.
 
 **Widgets: `GymLog/Widgets/`.** A second target, `GymLogWidgets` (`com.gymlog.carbon.widgets`), compiles `Widgets.swift` with `Log.swift` and bundles `Thumbnails`. It is read-only. `Logbook.save()` also writes a copy to the App Group `group.com.gymlog.carbon`, which the widgets read with `Logbook.shared()`; the app itself only ever loads from its own defaults. `GymLog.swift` reloads the widgets when `active`, `history` or `goal` changes, so extend that check if a widget starts to show something else. Taps arrive as `gymlog://workout` or `gymlog://week` in `open(_:)`. Entries cover the end of the rest and each midnight. Views must also read when the system tints them one color, so show state with shape or opacity.
+
+**Apple Health: `Health.swift`.** iOS only and write only, off until `book.health` is true. `Logbook.finish` gives a workout a `healthID` while the setting is on, and `delete` queues that id in `healthRemovals`. `syncHealth()` sends both after a save, after a deletion and whenever the app becomes active, so failed items retry. Always change history through `finish` and `delete`. HealthKit has no fields for sets, reps or weights, so only the start, end and name are saved, with no calorie estimate.
 
 **Data conventions.**
 - Weights are always stored in pounds. Convert only at display/input through `Logbook.scale`, `show` and `weight`. Use `beatsRecord` for records, since it ignores kg rounding differences.
@@ -70,4 +72,4 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 ## Release
 
-Every push to `main` runs the checks and, when the `TESTFLIGHT_ENABLED` Actions variable is `true`, uploads a signed build to TestFlight. Pull requests only run the checks. `scripts/upload-testflight.sh` runs only in GitHub Actions. CI sets the build number from the run number and attempt. `scripts/signing.py` requires exactly the app's bundle identifier and the same one with `.widgets`, each with its own profile that includes the App Group. The profiles reach the targets as the build settings `APP_PROFILE` and `WIDGET_PROFILE`, which are empty in local builds. Setup and credential rotation are in `TESTFLIGHT.md`.
+Every push to `main` runs the checks and, when the `TESTFLIGHT_ENABLED` Actions variable is `true`, uploads a signed build to TestFlight. Pull requests only run the checks. `scripts/upload-testflight.sh` runs only in GitHub Actions. CI sets the build number from the run number and attempt. `scripts/signing.py` requires exactly the app's bundle identifier and the same one with `.widgets`, each with its own profile that includes the App Group. The app's profile must also include HealthKit. The profiles reach the targets as the build settings `APP_PROFILE` and `WIDGET_PROFILE`, which are empty in local builds. Setup and credential rotation are in `TESTFLIGHT.md`.

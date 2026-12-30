@@ -39,6 +39,8 @@ def validate(profile, app):
         raise ValueError("Choose the profile for " + app + " or update the project bundle ID.")
     if GROUP not in entitlements.get("com.apple.security.application-groups", []):
         raise ValueError("Enable the App Group " + GROUP + " for " + app + " and regenerate its profile.")
+    if not app.endswith(".widgets") and not entitlements.get("com.apple.developer.healthkit"):
+        raise ValueError("Enable HealthKit for " + app + " and regenerate its profile.")
     return team, uuid, app
 
 
