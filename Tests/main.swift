@@ -31,6 +31,11 @@ for key in ["restLength","restTarget","pausedRest"] { existing.removeValue(forKe
 legacy["active"] = existing
 let old = try JSONDecoder().decode(Logbook.self,from:JSONSerialization.data(withJSONObject:legacy))
 precondition(old.active?.sets == session.sets && old.active?.restTarget == nil)
+precondition(old.female == nil)
+var figure = Logbook()
+figure.female = true
+let reopened = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(figure))
+precondition(reopened.female == true)
 session.startRest(0,at:now)
 precondition(!session.resting && session.restTarget == nil)
 session.ended = now.addingTimeInterval(2400)
@@ -66,7 +71,7 @@ precondition(mixed.improvements(2) == ["chest"])
 // Adding library-only lifts must not reorder the existing routines.
 precondition(Set(library.map { $0.id }).count == library.count)
 precondition(plans.map { plan in plan.map { library[$0].id } } == [
-    ["chest","leg","row","ham","shoulder","curl","crunch"],
+    ["chest","hack","row","ham","shoulder","curl","crunch"],
     ["leg","lat","incline","hip","dip","fly","calf"], []
 ])
 let additions = ["hack","rdl","extension","bench","lateral","hammer"]

@@ -72,6 +72,8 @@ struct GymLog: View {
     var control: Color { dark ? Color(white:0.19) : .white }
     var muted: Color { dark ? Color(white:0.64) : Color(white:0.4) }
     var edge: Color { dark ? Color(white:0.22) : Color(white:0.894) }
+    // The muscle map and the scale that explains its shades, nothing else.
+    var accent: Color { dark ? Color(red:0.357,green:0.549,blue:1) : Color(red:0.141,green:0.337,blue:0.902) }
     var red: Color { dark ? Color(red:1,green:0.353,blue:0.384) : Color(red:0.827,green:0.078,blue:0.165) }
     var swap: String { "arrow.left.arrow.right" }
     var spring: Animation? {

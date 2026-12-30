@@ -55,7 +55,7 @@ let library: [Lift] = [
     Lift("hammer","Hammer curl","Biceps",["Hold a dumbbell in each hand with your palms facing in.","Keep your elbows at your sides and curl the weights toward your shoulders.","Lower slowly without twisting your wrists. Record one dumbbell’s weight."])
 ]
 let routines = ["Full Body A","Full Body B","Open"]
-let plans = [[0,1,2,3,4,5,6],[1,7,8,9,10,11,12],[]]
+let plans = [[0,13,2,3,4,5,6],[1,7,8,9,10,11,12],[]]
 
 struct Entry: Codable, Equatable {
     var pounds: Double
@@ -89,6 +89,8 @@ struct Logbook: Codable, Equatable {
     var active: Workout?
     var custom: [Lift] = []
     var notes: [String:String] = [:]
+    // Figure in the muscle map. Missing in older data, which means male.
+    var female: Bool?
     var all: [Lift] { library + custom }
     func lift(_ id: String) -> Lift { all.first { $0.id == id } ?? Lift(id,id,"Other") }
     var unit: String { kg ? "kg" : "lb" }

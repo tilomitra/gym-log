@@ -61,8 +61,11 @@ extension GymLog {
                             }
                             Spacer()
                             text(book.weight(result.1.pounds),17,.regular,fresh.contains(item.id) ? red : muted)
-                        }.frame(minHeight:68).contentShape(Rectangle())
+                        }.frame(minHeight:68)
+                            .background(RoundedRectangle(cornerRadius:16).fill(selected == item.id ? surface : Color.clear).padding(.horizontal,-10))
+                            .contentShape(Rectangle())
                     }.accessibilityLabel(item.name + ", " + book.weight(result.1.pounds) + (fresh.contains(item.id) ? ", new record" : ""))
+                        .accessibilityAddTraits(selected == item.id ? .isSelected : [])
                 }
             }
         }
@@ -148,19 +151,15 @@ extension GymLog {
         let counts = book.coverage(date)
         let peak = max(1,counts.filter { $0.key != "Other" }.values.max() ?? 1)
         HStack {
-            text("Muscle coverage",17,.medium)
+            VStack(alignment:.leading,spacing:2) {
+                text("Muscle coverage",17,.medium)
+                text("This week",15,.regular,muted)
+            }
             Spacer()
-            text("This week",15,.regular,muted)
+            figureMenu
         }
-        MuscleMap(counts:counts,rest:edge,active:ink,edge:base)
-        HStack {
-            Spacer()
-            Circle().fill(ink.opacity(0.33)).frame(width:10,height:10)
-            text("Fewer sets",13,.regular,muted)
-            Circle().fill(ink).frame(width:10,height:10).padding(.leading,20)
-            text("More sets",13,.regular,muted)
-            Spacer()
-        }
+        MuscleMap(counts:counts,female:book.female ?? false,rest:edge,active:accent,edge:base).id(book.female ?? false)
+        muscleScale(counts)
         HStack {
             text("Working sets",17,.medium)
             Spacer()
@@ -187,6 +186,37 @@ extension GymLog {
         }
         if let count = counts["Other"], count > 0 { text("Custom exercises · " + setCount(count),15,.regular) }
         text("Each set counts toward its main muscle group. Custom sets are excluded from the map.",13,.regular,muted)
+    }
+    @ViewBuilder var figureMenu: some View {
+        let female = book.female ?? false
+        #if os(iOS)
+        Menu {
+            Picker("Figure",selection:Binding(get:{ female },set:{ book.female = $0 })) {
+                Text("Male").tag(false)
+                Text("Female").tag(true)
+            }
+        } label: {
+            HStack(spacing:5) { text(female ? "Female" : "Male"); symbol("chevron.up.chevron.down",muted,11) }.frame(minHeight:44).contentShape(Rectangle())
+        }.accessibilityLabel("Figure, " + (female ? "female" : "male"))
+        #else
+        Button { book.female = !female } label: { text(female ? "Female" : "Male").frame(minHeight:44) }
+        #endif
+    }
+    // What the map's shades mean, in sets already done, so it can't be read as advice.
+    @ViewBuilder func muscleScale(_ counts: [String:Int]) -> some View {
+        let peak = counts.filter { $0.key != "Other" }.values.max() ?? 0
+        HStack(spacing:8) {
+            Circle().fill(edge).frame(width:10,height:10)
+            text("Not trained",13,.regular,muted)
+            if peak > 0 {
+                if peak > 1 { text("1",13,.regular,muted).padding(.leading,16) }
+                Capsule().fill(LinearGradient(colors:[accent.opacity(0.33+0.67/Double(peak)),accent],startPoint:.leading,endPoint:.trailing))
+                    .background(Capsule().fill(edge)).frame(width:peak > 1 ? 72 : 10,height:10).padding(.leading,peak > 1 ? 0 : 16)
+                text(setCount(peak) + " done",13,.regular,muted)
+            }
+        }.frame(maxWidth:.infinity)
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel(peak > 0 ? "Map shading runs from gray, not trained, to full blue, " + setCount(peak) + " done" : "No muscles trained yet this week")
     }
     @ViewBuilder var history: some View {
         #if !os(iOS)
