@@ -29,30 +29,33 @@ final class LoopView: UIView {
 struct Motion: UIViewRepresentable {
     let id: String
     let paused: Bool
+    @Environment(\.colorScheme) var theme
     @Environment(\.scenePhase) private var phase
     func makeUIView(context: Context) -> LoopView { LoopView() }
     func updateUIView(_ uiView: LoopView, context: Context) {
-        uiView.update(id,paused:paused || phase != .active)
+        uiView.update(id + (theme == .light ? "Light" : ""),paused:paused || phase != .active)
     }
     static func dismantleUIView(_ uiView: LoopView, coordinator: ()) { uiView.player.pause() }
 }
 #endif
 
 struct Cover: View {
+    let plate: Bool
     var body: some View {
         GeometryReader { geometry in
             ZStack {
                 Color.black
                 #if os(iOS)
-                Image("cover").resizable().scaledToFill()
+                Image(plate ? "plate" : "cover").resizable().scaledToFill()
                     .frame(width:geometry.size.width,height:geometry.size.height).clipped().offset(y:-15)
                 #else
                 HStack(spacing:0) {
-                    weight("25")
+                    weight(plate ? "45" : "25")
                     weight("30")
                 }.rotationEffect(.degrees(20)).offset(x:geometry.size.width*0.22,y:-25)
                 #endif
-                LinearGradient(gradient:Gradient(colors:[Color.black.opacity(0.87),Color.black.opacity(0.75),Color.clear]),startPoint:.leading,endPoint:.trailing)
+                LinearGradient(gradient:Gradient(colors:[Color.black.opacity(0.82),Color.black.opacity(0.43),Color.clear]),startPoint:.leading,endPoint:.trailing)
+                LinearGradient(gradient:Gradient(colors:[Color.clear,Color.black.opacity(0.65)]),startPoint:.center,endPoint:.bottom)
             }.frame(width:geometry.size.width,height:geometry.size.height).clipped()
         }
     }
@@ -98,8 +101,8 @@ struct Sketch: View {
     let colors = [
         Color(white:0.20), Color(white:0.13), Color(red:0.26,green:0.29,blue:0.36),
         Color(white:0.62), Color(white:0.36), Color(white:0.24),
-        Color(red:0.24,green:0.30,blue:0.4), Color(red:0.34,green:0.53,blue:0.72),
-        Color(white:0.68), Color.orange
+        Color(red:0.24,green:0.30,blue:0.4), Color(red:0.86,green:0.1,blue:0.14),
+        Color(white:0.68), Color.red
     ]
     func layers(_ size:CGFloat) -> [Piece] {
         let frame = max(0,min(10,Int((phase*10).rounded())))
@@ -129,7 +132,7 @@ struct Sketch: View {
         GeometryReader { g in
             let parts = layers(g.size.width)
             ZStack {
-                LinearGradient(gradient:Gradient(colors:[Color(white:0.78),Color(white:0.97)]),startPoint:.top,endPoint:.bottom)
+                Color.clear
                 ForEach(parts.indices,id:\.self) { i in
                     Path { p in
                         for vertices in parts[i].polygons {

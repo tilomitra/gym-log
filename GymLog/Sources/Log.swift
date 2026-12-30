@@ -47,6 +47,8 @@ struct Workout: Codable, Equatable {
     var sets: [String:[Entry]] = [:]
     var position = 0
     var restUntil: Date?
+    var pausedRest: Int?
+    var restLength: Int?
     var count: Int { sets.values.reduce(0) { $0 + $1.count } }
     var duration: Int { max(0,Int((ended ?? Date()).timeIntervalSince(started))) }
     var current: String { lifts.indices.contains(position) ? lifts[position] : "" }
@@ -118,4 +120,107 @@ func stamp(_ date: Date, year: Bool = false) -> String {
     let cal = Calendar.current
     let month = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][cal.component(.month,from:date)-1]
     return month + " " + String(cal.component(.day,from:date)) + (year ? ", " + String(cal.component(.year,from:date)) : "")
+}
+
+extension Workout {
+    var volume: Double {
+        sets.values.reduce(0.0) { total, rows in
+            total + rows.reduce(0.0) { $0 + $1.pounds * Double($1.reps) }
+        }
+    }
+
+    var resting: Bool { pausedRest != nil || restUntil != nil }
+    func secondsLeft(at now: Date) -> Int {
+        if let remaining = pausedRest { return remaining }
+        return max(0, Int(ceil((restUntil ?? now).timeIntervalSince(now))))
+    }
+    mutating func startRest(_ seconds: Int, at now: Date) {
+        pausedRest = nil
+        restLength = seconds > 0 ? seconds : nil
+        restUntil = seconds > 0 ? now.addingTimeInterval(Double(seconds)) : nil
+    }
+    mutating func toggleRest(at now: Date) {
+        let remaining = secondsLeft(at: now)
+        guard remaining > 0 else { return }
+        if pausedRest == nil {
+            pausedRest = remaining
+            restUntil = nil
+        } else {
+            restUntil = now.addingTimeInterval(Double(remaining))
+            pausedRest = nil
+        }
+    }
+    mutating func adjustRest(_ delta: Int, at now: Date) {
+        let remaining = min(3600, max(0, secondsLeft(at: now) + delta))
+        restLength = max(remaining, restLength ?? 0)
+        if pausedRest != nil && remaining > 0 {
+            pausedRest = remaining
+        } else {
+            pausedRest = nil
+            restUntil = now.addingTimeInterval(Double(remaining))
+        }
+    }
+    // Stay on the same lift for extra sets if all planned lifts are complete.
+    var nextPosition: Int? {
+        if entries(current).count < 3 { return position }
+        return (Array(lifts.indices.dropFirst(position + 1)) + Array(lifts.indices.prefix(position)))
+            .first { entries(lifts[$0]).count < 3 }
+    }
+    func topSet(_ key: String) -> Entry? {
+        entries(key).max { a,b in a.pounds == b.pounds ? a.reps < b.reps : a.pounds < b.pounds }
+    }
+}
+
+extension Lift {
+    var group: String {
+        switch muscle {
+        case "Glutes", "Calves", "Hamstrings": return "Legs"
+        case "Rear delts": return "Shoulders"
+        case "Biceps", "Triceps": return "Arms"
+        default: return muscle
+        }
+    }
+}
+
+extension Logbook {
+    func weeklyHistory(_ date: Date) -> [Workout] {
+        guard let start = week(date).first,
+              let end = Calendar.current.date(byAdding:.day,value:7,to:start) else { return [] }
+        return history.filter { $0.started >= start && $0.started < end }
+    }
+    func coverage(_ date: Date) -> [String:Int] {
+        var counts = [String:Int]()
+        for session in weeklyHistory(date) {
+            for (key, rows) in session.sets {
+                counts[lift(key).group, default:0] += rows.count
+            }
+        }
+        return counts
+    }
+    func record(_ key: String) -> (Workout, Entry)? {
+        guard let best = best(key), let session = history.last(where:{ $0.best(key) == best }),
+              let entry = session.topSet(key) else { return nil }
+        return (session,entry)
+    }
+    func previousBest(_ key: String, before index: Int) -> Double? {
+        history.prefix(max(0,index)).compactMap { $0.best(key) }.max()
+    }
+    func improvements(_ index: Int) -> [String] {
+        guard history.indices.contains(index) else { return [] }
+        let session = history[index]
+        return session.lifts.filter { key in
+            guard let last = previousBest(key,before:index), let best = session.best(key) else { return false }
+            return best > last + 0.00001
+        }
+    }
+}
+
+func whole(_ value: Double) -> String {
+    let digits = String(Int(value.rounded()))
+    var result = ""
+    for (i, digit) in digits.enumerated() {
+        if i > 0 && (digits.count-i) % 3 == 0 { result += "," }
+        result.append(digit)
+    }
+    return result
 }

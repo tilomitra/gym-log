@@ -32,6 +32,19 @@ struct GymLog: View {
     @State var date = Date()
     @Environment(\.scenePhase) var applicationPhase
     @State var savedIndex = -1
+    @State var metric = 0
+    @State var finishBack = "Workout"
+    @State var restTarget: Int?
+    @State var allBests = false
+    @State var showAllSets = false
+    @State var choosingNext = false
+    @State var planBack = "Train"
+
+    var accent: Color { Color(red:0.96,green:0.17,blue:0.15) }
+    var photo: Color { dark ? Color(red:0.137,green:0.145,blue:0.169) : Color(red:0.941,green:0.945,blue:0.953) }
+    var positive: Color { dark ? Color(red:0.55,green:0.9,blue:0.74) : Color(red:0,green:0.43,blue:0.31) }
+    var control: Color { dark ? Color(white:0.17) : Color(white:0.91) }
+    var swap: String { "arrow.left.arrow.right" }
 
     var dark: Bool { book.appearance == 2 || (book.appearance == 0 && system == .dark) }
     var ink: Color { dark ? .white : Color(white:0.07) }
@@ -49,18 +62,22 @@ struct GymLog: View {
     var entries: [Entry] { active.entries(id) }
     var choices: [String] { plans[routine].map { library[$0].id } }
     var body: some View {
-        VStack(spacing:0) {
+        GeometryReader { bounds in
+            VStack(spacing:0) {
             ScrollView(.vertical,showsIndicators:false) {
                 VStack(alignment:.leading,spacing:18) {
-                    content
+                    if page == "Workout" { logger(bounds.size.height) }
+                    else if page == "Rest" { recovery(bounds.size.height) }
+                    else { content }
                 }
-                .padding(.horizontal,19)
-                .padding(.top,12)
-                .padding(.bottom,22)
+                .padding(.horizontal,20)
+                .padding(.top,10)
+                .padding(.bottom,tabs.contains(page) ? 22 : 10)
                 .frame(maxWidth:610,alignment:.leading)
                 .frame(maxWidth:.infinity)
             }.id(page)
             if tabs.contains(page) { navigation }
+            }
         }
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .foregroundColor(ink)
@@ -78,7 +95,9 @@ struct GymLog: View {
         switch page {
         case "Train": train
         case "Settings": settings
-        case "Workout": workout
+        case "Plans": plansView
+        case "Summary": celebration
+        case "Exercises": workoutList
         case "Adjust": keypad
         case "Guide": guide
         case "Select": picker
@@ -94,9 +113,9 @@ struct GymLog: View {
     }
     func title(_ s: String, _ size: CGFloat = 40) -> some View {
         #if os(iOS)
-        Text(s.uppercased()).font(.custom("BarlowCondensed-ExtraBoldItalic",size:size)).lineLimit(1).minimumScaleFactor(0.48)
+        Text(s.uppercased()).font(.custom("Anton-Regular",fixedSize:size)).lineLimit(1).minimumScaleFactor(0.48)
         #else
-        Text(s.uppercased()).font(.system(size:size*0.8,weight:.black)).italic().lineLimit(1).minimumScaleFactor(0.44)
+        Text(s.uppercased()).font(.system(size:size*0.8,weight:.black)).lineLimit(1).minimumScaleFactor(0.44)
         #endif
     }
     func caption(_ s: String) -> some View {
@@ -120,14 +139,14 @@ struct GymLog: View {
         Button(action:action) { symbol(s).frame(width:44,height:44).background(surface).clipShape(Circle()) }.accessibilityLabel(label)
     }
     func primary(_ label: String, _ icon: String = "arrow.right", hero: Bool = false, action: @escaping ()->Void) -> some View {
-        let color: Color = hero ? .black : base
+        let color: Color = hero && !dark ? .black : .white
         return Button(action:action) {
             HStack(spacing:12) {
                 text(label,17,.bold,color)
                 symbol(icon,color,17)
             }
             .frame(maxWidth:.infinity).frame(height:56)
-            .background(hero ? Color.white : ink).clipShape(Capsule())
+            .background(hero && !dark ? Color.white : accent).clipShape(Capsule())
         }
     }
     func header(_ s: String, _ go: @escaping ()->Void) -> some View {
@@ -154,7 +173,7 @@ struct GymLog: View {
                         VStack(spacing:5) {
                             Capsule().fill(page == tabs[i] ? red : Color.clear).frame(width:40,height:3)
                             symbol(["dumbbell.fill","chart.bar.fill","clock.arrow.circlepath"][i],page == tabs[i] ? red : muted,20).frame(height:26)
-                            text(tabs[i],12,.semibold,page == tabs[i] ? ink : muted)
+                            text(tabs[i],12,.semibold,page == tabs[i] ? red : muted)
                         }.frame(maxWidth:.infinity).padding(.bottom,7).contentShape(Rectangle())
                     }
                 }
@@ -173,53 +192,98 @@ struct GymLog: View {
             }
         }
     }
-    @ViewBuilder var train: some View {
-        HStack(spacing:8) {
+    var brand: some View {
+        HStack(spacing:9) {
             HStack(spacing:3) {
-                ForEach(0..<3,id:\.self) { _ in Rectangle().fill(red).frame(width:6,height:19) }
-            }.rotationEffect(.degrees(20)).padding(.horizontal,3)
-            title("Gym Log",33)
+                ForEach(0..<3,id:\.self) { _ in Rectangle().fill(accent).frame(width:6,height:18) }
+            }.rotationEffect(.degrees(23)).padding(.leading,4)
+            title("Gym Log",24)
             Spacer()
+            circle(dark ? "sun.max" : "moon",dark ? "Light mode" : "Dark mode") {
+                book.appearance = dark ? 1 : 2
+            }
             circle("slider.horizontal.3","Settings") { go("Settings") }
         }
-        if book.active == nil {
-            segment(routines,routine) { i in routine = i; expanded = false }
+    }
+    @ViewBuilder var train: some View {
+        if dark {
+            VStack(alignment:.leading,spacing:0) {
+                brand
+                Spacer().frame(height:68)
+                hero
+            }
+            .padding(.bottom,26)
+            .background(Cover(plate: routine == 0).padding(.horizontal,-20).padding(.top,-80))
+        } else {
+            brand
+            hero.padding(17).padding(.top,30).background(Cover(plate:routine == 0)).cornerRadius(22)
         }
-        hero
         weekly
         liftList
     }
     var hero: some View {
         let open = routine == 2 && book.active == nil
-        let name = book.active?.name ?? routines[routine]
-        return VStack(alignment:.leading,spacing:8) {
-            HStack(spacing:7) {
-                Rectangle().fill(red).frame(width:3,height:13)
-                text(book.active != nil ? "IN PROGRESS" : open ? "FREESTYLE" : "STRENGTH",11,.bold,.white).tracking(1)
+        let name = book.active?.name ?? (open ? "Open workout" : routines[routine])
+        return VStack(alignment:.leading,spacing:9) {
+            HStack(spacing:8) {
+                Rectangle().fill(accent).frame(width:22,height:3)
+                text(book.active != nil ? "IN PROGRESS" : open ? "FREESTYLE" : "TODAY’S WORKOUT",11,.bold,.white).tracking(1)
             }
-            title(name,47).foregroundColor(.white).frame(maxWidth:240,alignment:.leading)
-            HStack(spacing:6) {
-                symbol("dumbbell.fill",.white,14)
-                text(open ? "Choose your exercises" : book.active == nil ? "7 exercises" : setCount(active.count) + " logged",14,.semibold,.white)
+            title(name,dark ? 65 : 56).foregroundColor(.white)
+            HStack(spacing:7) {
                 if !open {
-                    symbol("clock",.white,14).padding(.leading,7)
+                    symbol("clock",.white,14)
                     if book.active == nil {
-                        text("45 min",14,.semibold,.white)
+                        text("45 min",15,.semibold,.white)
                     } else {
                         TimelineView(.periodic(from:active.started,by:1)) { context in
-                            text(clock(Int(context.date.timeIntervalSince(active.started))),14,.semibold,.white)
+                            text(clock(Int(context.date.timeIntervalSince(active.started))),15,.semibold,.white)
                         }
                     }
+                    text("·",16,.bold,.white)
+                }
+                symbol("dumbbell.fill",.white,15)
+                text(open ? "Choose your exercises" : book.active == nil ? "7 exercises" : setCount(active.count) + " logged",15,.semibold,.white)
+            }
+            HStack(spacing:12) {
+                primary(open ? "Choose exercise" : book.active == nil ? "Start workout" : "Resume workout","play.fill",hero:true) {
+                    if book.active != nil { resume() }
+                    else if open { choose(true) }
+                    else { begin(choices) }
+                }
+                Button {
+                    if book.active == nil { go("Plans") }
+                    else { planBack = "Train"; go("Exercises") }
+                } label: {
+                    symbol(book.active == nil ? swap : "list.bullet",.white,20).frame(width:55,height:55)
+                        .background(Color(white:0.17)).clipShape(Circle())
+                }.accessibilityLabel(book.active == nil ? "Change workout" : "Exercises")
+            }.padding(.top,12)
+        }
+    }
+    @ViewBuilder var plansView: some View {
+        header("Choose workout") { go("Train") }
+        ForEach(0..<3,id:\.self) { i in
+            Button {
+                routine = i
+                expanded = false
+                go("Train")
+                if i == 2 { choose(true) }
+            } label: {
+                if i < 2 {
+                    VStack(alignment:.leading,spacing:7) {
+                        title(routines[i],43).foregroundColor(.white)
+                        text(plans[i].prefix(3).map { library[$0].name }.joined(separator:" · "),14,.semibold,.white)
+                    }.padding(20).frame(maxWidth:.infinity,minHeight:188,alignment:.bottomLeading)
+                        .background(Cover(plate:i == 0)).cornerRadius(21)
+                } else {
+                    HStack { symbol("plus"); text("Open workout",18,.bold); Spacer(); symbol("chevron.right") }
+                        .padding(22).background(surface).cornerRadius(19)
                 }
             }
-            primary(open ? "Choose exercises" : book.active == nil ? "Start workout" : "Resume workout",hero:true) {
-                if book.active != nil { select(active.position) }
-                else if open { choose(true) }
-                else { begin(choices) }
-            }.padding(.top,6)
-        }.padding(17).frame(maxWidth:.infinity,alignment:.leading)
-        .background(Cover()).clipShape(RoundedRectangle(cornerRadius:17))
+        }
     }
+
     var weekly: some View {
         let week = book.week(date)
         let count = week.reduce(0) { $0 + book.sessions($1) }
@@ -240,13 +304,13 @@ struct GymLog: View {
         let done = book.sessions(d) > 0
         let today = Calendar.current.isDate(d,inSameDayAs:date)
         return VStack(spacing:7) {
+            text(["M","T","W","T","F","S","S"][i],12,today ? .bold : .medium,today ? red : muted)
             ZStack {
-                Circle().fill(done ? ink : surface).frame(width:35,height:35)
-                if today { Circle().stroke(red,lineWidth:2).frame(width:35,height:35) }
+                Circle().fill(done ? ink : Color.clear).frame(width:37,height:37)
+                if today { Circle().stroke(red,lineWidth:2).frame(width:37,height:37) }
                 if done { symbol("checkmark",base,16) }
-                else if today { Circle().fill(red).frame(width:7,height:7) }
+                else { text(String(Calendar.current.component(.day,from:d)),15,.semibold,today ? red : ink) }
             }
-            text(["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i],12,today ? .bold : .medium,today ? ink : muted)
         }.frame(maxWidth:.infinity)
     }
     var liftList: some View {
@@ -259,41 +323,21 @@ struct GymLog: View {
             }
             ForEach(0..<(expanded ? list.count : min(3,list.count)),id:\.self) { i in
                 liftRow(list[i],book.active == nil ? "" : setCount(active.entries(list[i]).count)) {
-                    if book.active != nil { select(i) } else { showGuide(list[i]) }
+                    if book.active != nil { switchLift(i) } else { showGuide(list[i]) }
                 }
             }
         }
     }
     @ViewBuilder func equipmentIcon(_ item:Lift) -> some View {
-        if item.dumbbell || item.cues.isEmpty {
-            symbol("dumbbell.fill",ink,21)
-        } else if item.id == "leg" || item.id == "hip" {
-            ZStack {
-                Circle().stroke(ink,lineWidth:2).frame(width:20,height:20)
-                Circle().stroke(ink,lineWidth:1.6).frame(width:13,height:13)
-                Circle().fill(ink).frame(width:4,height:4)
-            }
-        } else {
-            ZStack {
-                HStack(spacing:7) {
-                    Rectangle().fill(ink).frame(width:2,height:18)
-                    Rectangle().fill(ink).frame(width:2,height:18)
-                }.offset(y:-2)
-                VStack(spacing:1.5) {
-                    ForEach(0..<3,id:\.self) { _ in
-                        RoundedRectangle(cornerRadius:1.5).fill(ink).frame(width:19,height:4)
-                            .overlay(Circle().fill(base).frame(width:2,height:2))
-                    }
-                }
-            }
-        }
+        if item.cues.isEmpty { symbol("dumbbell.fill",ink,22) }
+        else { Still(id:item.id) }
     }
     func liftRow(_ key:String, _ detail:String = "", _ action:@escaping ()->Void) -> some View {
         let item = book.lift(key)
         return Button(action:action) {
             HStack(spacing:12) {
                 equipmentIcon(item)
-                    .frame(width:46,height:46).background(surface).clipShape(RoundedRectangle(cornerRadius:11))
+                    .frame(width:64,height:64).background(photo).clipShape(RoundedRectangle(cornerRadius:11))
                 VStack(alignment:.leading,spacing:4) {
                     text(item.name,16,.bold)
                     text(item.equipment + "   ·   " + (detail.isEmpty ? "3 × 8–12" : detail),13,.medium,muted)

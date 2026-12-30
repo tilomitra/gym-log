@@ -40,7 +40,19 @@ def pressCam():
     s.camera.data.ortho_scale=2.27
 studio();pressCam()
 opts=sys.argv[sys.argv.index('--')+1:]
-if 'loop' in opts:
+if 'app' in opts:
+    for i in range(19):
+        pose(i/36)
+        export('chest%02d'%i,480,6)
+    __file__=str(root/'guides.py')
+    exec((root/'guides.py').read_text().split('args=sys.argv')[0])
+    studio()
+    fixed=set(b.data.objects)
+    for m in 'leg row ham shoulder curl crunch lat incline hip dip fly calf'.split():
+        for i in range(19):
+            scene(m,.5-.5*cos(pi*i/18))
+            export(m+'%02d'%i,480,6)
+elif 'loop' in opts:
     for i in range(25):
         pose(i/48);export('p%02d'%i,480,7)
 else:
