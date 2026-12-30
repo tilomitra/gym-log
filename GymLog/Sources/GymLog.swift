@@ -1,5 +1,8 @@
 import SwiftUI
 import Foundation
+#if os(iOS)
+import WidgetKit
+#endif
 
 @main
 struct GymLogApp: App {
@@ -116,6 +119,17 @@ struct GymLog: View {
     }
 
     #if os(iOS)
+    // Widget taps. A workout already on screen stays as it is, so an unsaved set is kept.
+    func open(_ url: URL) {
+        if url.host() == "week" { go("Progress") }
+        else if book.active == nil {
+            chooseRoutine(book.nextRoutine)
+            go("Train")
+        } else if !isCover(root) {
+            zoomSource = "panel"
+            resume()
+        }
+    }
     var body: some View {
         tabView
             .tint(ink)
@@ -127,8 +141,19 @@ struct GymLog: View {
             .fullScreenCover(isPresented:Binding(get:{ isCover(root) },set:{ if !$0 && isCover(root) { go(tab) } })) {
                 workoutCover
             }
-            .onAppear { date = Date() }
-            .onChange(of:book) { _, updated in updated.save() }
+            .onAppear {
+                date = Date()
+                // Covers history saved before the widgets existed.
+                book.save()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            .onChange(of:book) { old, updated in
+                updated.save()
+                if old.active != updated.active || old.history != updated.history || old.goal != updated.goal {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+            }
+            .onOpenURL { open($0) }
             .onChange(of:applicationPhase) { _, phase in
                 if phase == .active { date = Date() }
             }

@@ -142,4 +142,23 @@ customLog.history = [open]
 let restored = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(customLog))
 precondition(restored == customLog && restored.coverage(now) == ["Other":1])
 precondition(restored.record("custom0")?.1 == heavy)
+// Widgets show the lift after the current rest and alternate the two planned routines.
+var upcoming = Workout(name:routines[0],lifts:["chest","leg"],started:now)
+precondition(upcoming.upNext == 0)
+upcoming.sets["chest"] = [light,light,light]
+precondition(upcoming.upNext == 0)
+upcoming.startRest(90,at:now)
+precondition(upcoming.upNext == 1)
+upcoming.restTarget = 0
+precondition(upcoming.upNext == 0)
+upcoming.restTarget = nil
+upcoming.sets["leg"] = [light,light,light]
+precondition(upcoming.upNext == nil)
+precondition(Workout(name:"Open",lifts:[]).upNext == nil)
+var rotation = Logbook()
+precondition(rotation.nextRoutine == 0)
+for (name, next) in [(routines[0],1),("Open",1),(routines[1],0),("Open",0)] {
+    rotation.history.append(Workout(name:name,lifts:["chest"],started:now))
+    precondition(rotation.nextRoutine == next)
+}
 print("Workout, rest, progression and persistence checks passed")

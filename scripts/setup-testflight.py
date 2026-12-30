@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from signing import read_profile
+from signing import bundle_ids, pair, read_profile
 
 REPO = "tilomitra/gym-log"
 ENV = "testflight"
@@ -62,9 +62,11 @@ def main():
     if gh("api", f"repos/{REPO}", "--jq", ".permissions.admin") != "true":
         raise ValueError(f"Sign in to gh with administrator access to {REPO}.")
     print(f"Setting up {REPO} → {ENV}. Drag each file into Terminal and press Return.")
-    profile = path_for("App Store Connect profile (.mobileprovision) > ", ".mobileprovision")
-    team, _, app = read_profile(profile)
-    print(f"Profile matches {app} for team {team}.")
+    app, widget = bundle_ids()
+    profile = path_for(f"App Store Connect profile for {app} (.mobileprovision) > ", ".mobileprovision")
+    widget_profile = path_for(f"App Store Connect profile for {widget} (.mobileprovision) > ", ".mobileprovision")
+    team, _ = pair(read_profile(profile, app), read_profile(widget_profile, widget))
+    print(f"Profiles match {app} and its widgets for team {team}.")
     cert = path_for("Apple Distribution identity (.p12) > ", ".p12")
     password = getpass.getpass("Export password for the .p12 > ")
     if not password:
@@ -77,7 +79,8 @@ def main():
     if b"BEGIN PRIVATE KEY" not in key.read_bytes():
         raise ValueError("Select the unmodified App Store Connect .p8 file.")
     values = {"IOS_DISTRIBUTION_P12": encode(cert), "IOS_P12_PASSWORD": password,
-              "IOS_APP_STORE_PROFILE": encode(profile), "ASC_KEY_ID": key_id,
+              "IOS_APP_STORE_PROFILE": encode(profile),
+              "IOS_WIDGET_PROFILE": encode(widget_profile), "ASC_KEY_ID": key_id,
               "ASC_ISSUER_ID": issuer, "ASC_PRIVATE_KEY": encode(key)}
     protect_environment()
     # Keep uploads off during first setup or credential rotation.

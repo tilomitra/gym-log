@@ -24,8 +24,9 @@ xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios26.0-simula
 
 # Simulator build
 out=$(mktemp -d); xcodebuild -quiet -project GymLog.xcodeproj -target GymLog -sdk iphonesimulator \
-  -configuration Debug SYMROOT="$out" OBJROOT="$out/obj" CODE_SIGNING_ALLOWED=NO build
+  -configuration Debug SYMROOT="$out" OBJROOT="$out/obj" build
 # App: $out/Debug-iphonesimulator/GymLog.app
+# Leave signing on: with CODE_SIGNING_ALLOWED=NO the App Group is missing and the widgets stay empty.
 ```
 
 If `-scheme GymLog` builds (including the archive in `check-release.sh`) fail with "iOS … is not installed", the matching iOS platform is missing from Xcode > Settings > Components. The `-target`/`-sdk` build above works without it.
@@ -48,6 +49,8 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 **Persistence.** The whole `Logbook`, including the workout in progress, is one JSON value in `UserDefaults` under `gym-log.book.1`, saved on any change to `book`. `load()` falls back to an empty `Logbook` if decoding fails, so an incompatible model change silently loses the user's history. New stored properties must be optional (a default value alone does not make synthesized `Codable` tolerate a missing key); `Tests/main.swift` has a legacy-data check to extend.
 
+**Widgets: `GymLog/Widgets/`.** A second target, `GymLogWidgets` (`com.gymlog.carbon.widgets`), compiles `Widgets.swift` with `Log.swift` and bundles `Thumbnails`. It is read-only. `Logbook.save()` also writes a copy to the App Group `group.com.gymlog.carbon`, which the widgets read with `Logbook.shared()`; the app itself only ever loads from its own defaults. `GymLog.swift` reloads the widgets when `active`, `history` or `goal` changes, so extend that check if a widget starts to show something else. Taps arrive as `gymlog://workout` or `gymlog://week` in `open(_:)`. Entries cover the end of the rest and each midnight. Views must also read when the system tints them one color, so show state with shape or opacity.
+
 **Data conventions.**
 - Weights are always stored in pounds. Convert only at display/input through `Logbook.scale`, `show` and `weight`. Use `beatsRecord` for records, since it ignores kg rounding differences.
 - `plans` refers to exercises by index in `library`, so only append to `library`. Exercise ids are persisted and also name the media files, so don't rename them.
@@ -67,4 +70,4 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 ## Release
 
-Every push to `main` runs the checks and, when the `TESTFLIGHT_ENABLED` Actions variable is `true`, uploads a signed build to TestFlight. Pull requests only run the checks. `scripts/upload-testflight.sh` runs only in GitHub Actions. CI sets the build number from the run number and attempt. `scripts/signing.py` requires exactly one bundle identifier across the project. Setup and credential rotation are in `TESTFLIGHT.md`.
+Every push to `main` runs the checks and, when the `TESTFLIGHT_ENABLED` Actions variable is `true`, uploads a signed build to TestFlight. Pull requests only run the checks. `scripts/upload-testflight.sh` runs only in GitHub Actions. CI sets the build number from the run number and attempt. `scripts/signing.py` requires exactly the app's bundle identifier and the same one with `.widgets`, each with its own profile that includes the App Group. The profiles reach the targets as the build settings `APP_PROFILE` and `WIDGET_PROFILE`, which are empty in local builds. Setup and credential rotation are in `TESTFLIGHT.md`.

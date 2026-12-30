@@ -6,9 +6,9 @@ After setup, every push to `main` runs the tests and the unsigned iPhone Release
 
 You need an active Apple Developer Program membership, Xcode 26 or later, Python 3 and GitHub admin access to [tilomitra/gym-log](https://github.com/tilomitra/gym-log). Keep signing files outside the repository.
 
-1. **Confirm the app record.** Register `com.gymlog.carbon` under [Identifiers](https://developer.apple.com/account/resources/identifiers/list) if needed. In [App Store Connect](https://appstoreconnect.apple.com/apps), select the matching app or choose **+ → New App**. Choose iOS, an available name, your bundle ID and a unique SKU. If the identifier is unavailable or you already use another ID, change the target’s bundle identifier for both configurations in Xcode and push that change first. Keep the same ID for future updates.
+1. **Confirm the app record.** Under [Identifiers](https://developer.apple.com/account/resources/identifiers/list), register the App Group `group.com.gymlog.carbon`, then the App IDs `com.gymlog.carbon` and `com.gymlog.carbon.widgets` if needed. Enable App Groups on both App IDs and assign that group. The widgets read workouts through it. In [App Store Connect](https://appstoreconnect.apple.com/apps), select the matching app or choose **+ → New App**. Choose iOS, an available name, your bundle ID and a unique SKU. If the identifier is unavailable or you already use another ID, change the bundle identifier of both targets for both configurations in Xcode, keeping `.widgets` at the end of the second. Change the group too, in both `.entitlements` files, `Log.swift` and `scripts/signing.py`. Push that change first. Keep the same ID for future updates.
 2. **Export an Apple Distribution identity.** In Xcode → Settings → Accounts, select your team and open Manage Certificates. Create an Apple Distribution certificate if you do not have a usable one. In Keychain Access → My Certificates, find the Apple Distribution entry with its private key. Export the identity as a password-protected `.p12`. Keep that password for the setup command.
-3. **Download an App Store Connect profile.** In [Profiles](https://developer.apple.com/account/resources/profiles/list), create an iOS App Store Connect distribution profile for this exact App ID. Select the certificate from step 2. Download the `.mobileprovision` file.
+3. **Download two App Store Connect profiles.** In [Profiles](https://developer.apple.com/account/resources/profiles/list), create an iOS App Store Connect distribution profile for each of the two App IDs. Select the certificate from step 2 for both. Download the `.mobileprovision` files. Recreate a profile if you change its App Groups later.
 4. **Create a team API key.** In [App Store Connect → Users and Access → Integrations](https://appstoreconnect.apple.com/access/integrations/api), request API access if necessary. Under Team Keys create a dedicated key with the Developer role for uploading builds. Copy the Issuer ID and download `AuthKey_XXXXXXXXXX.p8`. Apple only offers the private key download once.
 5. **Run the helper.** In Terminal, from your local gym-log checkout, run the following commands. Install [GitHub CLI](https://cli.github.com/) first if needed. Skip login if already authenticated as a repo admin.
 
@@ -19,7 +19,7 @@ gh auth login
 python3 scripts/setup-testflight.py
 ```
 
-Drag each requested file into Terminal and press Return. Enter the export password at the hidden prompt. The helper reads the key ID from its filename, verifies that the profile matches the project and configures the GitHub environment. It sends secrets directly to GitHub using `gh` and starts the first upload from the current remote `main`. Keep all private files and passwords out of chat, Git, issues and Actions logs.
+Drag each requested file into Terminal and press Return. Enter the export password at the hidden prompt. The helper reads the key ID from its filename, verifies that the profiles match the project and configures the GitHub environment. It sends secrets directly to GitHub using `gh` and starts the first upload from the current remote `main`. Keep all private files and passwords out of chat, Git, issues and Actions logs.
 
 ## Install and receive updates
 
@@ -30,9 +30,9 @@ Drag each requested file into Terminal and press Return. Enter the export passwo
 ## Controls and troubleshooting
 
 - **Pause uploads** by setting the repository Actions variable `TESTFLIGHT_ENABLED` to `false`. Use `true` to resume. For a fresh build without a push, run the workflow manually on `main`. For a build-number conflict, start a new workflow run rather than rerunning a much older build.
-- **Rotate signing material** by rerunning the helper with the current files. It updates six [testflight environment](https://github.com/tilomitra/gym-log/settings/environments) secrets. The .p12, .mobileprovision and .p8 files are Base64 encoded as `IOS_DISTRIBUTION_P12`, `IOS_APP_STORE_PROFILE` and `ASC_PRIVATE_KEY`. The other values are `IOS_P12_PASSWORD`, `ASC_KEY_ID` and `ASC_ISSUER_ID`.
+- **Rotate signing material** by rerunning the helper with the current files. It updates seven [testflight environment](https://github.com/tilomitra/gym-log/settings/environments) secrets. The .p12, .mobileprovision and .p8 files are Base64 encoded as `IOS_DISTRIBUTION_P12`, `IOS_APP_STORE_PROFILE`, `IOS_WIDGET_PROFILE` and `ASC_PRIVATE_KEY`. The other values are `IOS_P12_PASSWORD`, `ASC_KEY_ID` and `ASC_ISSUER_ID`.
 - **Check access** if setup stops. The environment must permit only the branch `main`. The helper creates this rule on a new environment and refuses broader existing rules. Required reviewers on the environment will pause automatic deployment. Review who can merge or push to `main` since that code can use the signing credentials. Consider a branch ruleset requiring review.
-- **If signing fails**, verify that the exported identity contains the private key and the profile includes that same certificate. Renew expired profiles and certificates. For an upload rejection, check team permissions, Apple agreements, bundle ID and version in App Store Connect.
+- **If signing fails**, verify that the exported identity contains the private key and both profiles include that same certificate. Renew expired profiles and certificates. For an upload rejection, check team permissions, Apple agreements, bundle ID and version in App Store Connect.
 
 ## Manual upload from Xcode
 
@@ -43,4 +43,4 @@ Drag each requested file into Terminal and press Return. Enter the export passwo
 
 ## Suggested What to Test
 
-Try both themes. Complete a three-set chest press, change the seat note and pause rest. Background the app and return. Undo a set and correct the weight. Switch to a dumbbell exercise, finish the workout and check your volume and muscle map. Try a heavier set next session and check the record. Confirm saved history survives a relaunch.
+Try both themes. Complete a three-set chest press, change the seat note and pause rest. Background the app and return. Undo a set and correct the weight. Switch to a dumbbell exercise, finish the workout and check your volume and muscle map. Try a heavier set next session and check the record. Confirm saved history survives a relaunch. Add both widgets to the Home Screen and Lock Screen, log a set and check that they update.

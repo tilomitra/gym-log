@@ -12,6 +12,10 @@ xcodebuild -quiet -project GymLog.xcodeproj -scheme GymLog -configuration Releas
 app="$out/GymLog.xcarchive/Products/Applications/GymLog.app"
 test -x "$app/GymLog"
 plutil -lint "$app/Info.plist" "$app/PrivacyInfo.xcprivacy"
+widgets="$app/PlugIns/GymLogWidgets.appex"
+test -x "$widgets/GymLogWidgets"
+test -s "$widgets/Thumbnails/chest.png"
+plutil -lint "$widgets/Info.plist" "$widgets/PrivacyInfo.xcprivacy"
 for file in GymLog/Resources/*.{mp4,png} GymLog/Resources/Anton-Regular.ttf; do
     test -s "$app/$(basename "$file")" || { echo "Missing $file"; exit 1; }
 done

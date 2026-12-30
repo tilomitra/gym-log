@@ -6,7 +6,7 @@ An offline SwiftUI workout log for iPhone running iOS 26 or later. Start Full Bo
 
 ## Run on iPhone
 
-Open `GymLog.xcodeproj` in Xcode 26 or later. Choose the GymLog scheme and an iPhone simulator, then click Run. For a device, sign into Xcode with your Apple Account, select the GymLog target and choose your team under Signing & Capabilities. Connect and select your iPhone, enable Developer Mode if prompted and click Run. Use the same team and bundle identifier for updates.
+Open `GymLog.xcodeproj` in Xcode 26 or later. Choose the GymLog scheme and an iPhone simulator, then click Run. For a device, sign into Xcode with your Apple Account, select the GymLog target and choose your team under Signing & Capabilities, then do the same for GymLogWidgets. Connect and select your iPhone, enable Developer Mode if prompted and click Run. Use the same team and bundle identifier for updates.
 
 ## Use the app
 
@@ -16,6 +16,7 @@ Open `GymLog.xcodeproj` in Xcode 26 or later. Choose the GymLog scheme and an iP
 - Tap the timer to pause and resume, adjust by 15 seconds, or skip rest. Undo takes the last set back to the editor. The down arrow minimizes a workout. Resume returns to the active session. Set rest to zero to turn the timer off.
 - Finish and save to review the recap. Only logged sets count. Progress shows per-session max weights, volume and weekly muscle coverage. The chart plots workouts in order. The change compares the first and most recent sessions in the selected period. Volume sums logged weight times reps. Each set counts once toward its primary group. Custom exercises count in totals and are listed separately.
 - History shows each saved workout. Deleting one recalculates records. Workouts and settings stay on the phone. There is no cloud sync. Deleting the app can remove your history.
+- Two widgets are available for the Home Screen and Lock Screen. **Workout** shows your next routine, or the current set and rest timer during a workout. **This week** counts workouts against your weekly goal. Tap either one to open that part of the app.
 
 ## Development
 

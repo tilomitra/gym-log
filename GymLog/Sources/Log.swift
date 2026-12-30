@@ -124,7 +124,16 @@ struct Logbook: Codable, Equatable {
     func save() {
         if let data = try? JSONEncoder().encode(self) {
             UserDefaults.standard.set(data,forKey:Self.key)
+            #if os(iOS)
+            UserDefaults(suiteName:Self.group)?.set(data,forKey:Self.key)
+            #endif
         }
+    }
+    // A copy for the widgets, which cannot read the app's own defaults. The app never reads it back.
+    static let group = "group.com.gymlog.carbon"
+    static func shared() -> Logbook {
+        guard let data = UserDefaults(suiteName:group)?.data(forKey:key) else { return Logbook() }
+        return (try? JSONDecoder().decode(Logbook.self,from:data)) ?? Logbook()
     }
 }
 
@@ -193,6 +202,11 @@ extension Workout {
         return (Array(lifts.indices.dropFirst(position + 1)) + Array(lifts.indices.prefix(position)))
             .first { entries(lifts[$0]).count < 3 }
     }
+    // The lift to do now, or after the current rest. Nil once every planned set is logged.
+    var upNext: Int? {
+        let index = resting ? restTarget ?? nextPosition : position
+        return index.flatMap { lifts.indices.contains($0) ? $0 : nil }
+    }
     func topSet(_ key: String) -> Entry? {
         entries(key).max { a,b in a.pounds == b.pounds ? a.reps < b.reps : a.pounds < b.pounds }
     }
@@ -210,6 +224,10 @@ extension Lift {
 }
 
 extension Logbook {
+    // The planned routine that was not done last.
+    var nextRoutine: Int {
+        history.last { $0.name == routines[0] || $0.name == routines[1] }?.name == routines[0] ? 1 : 0
+    }
     func weeklyHistory(_ date: Date) -> [Workout] {
         guard let start = week(date).first,
               let end = Calendar.current.date(byAdding:.day,value:7,to:start) else { return [] }
