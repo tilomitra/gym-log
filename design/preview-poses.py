@@ -45,7 +45,7 @@ def export(name,fn):
 export('chest',lambda u:pose(math.acos(1-2*u)/(2*pi)))
 __file__=str(Path('design/guides.py').resolve())
 exec(Path(__file__).read_text().split('args=sys.argv')[0])
-for move in 'leg row ham shoulder curl crunch lat incline hip dip fly calf'.split():
+for move in guides:
     export(move,lambda u:scene(move,u))
 file.write('''        default: return ""
         }

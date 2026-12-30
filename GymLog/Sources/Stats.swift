@@ -129,7 +129,7 @@ extension GymLog {
     }
     @ViewBuilder var muscleReport: some View {
         let counts = book.coverage(date)
-        let peak = max(1,counts.values.max() ?? 1)
+        let peak = max(1,counts.filter { $0.key != "Other" }.values.max() ?? 1)
         HStack {
             text("Muscle coverage",21,.bold)
             Spacer()
@@ -173,39 +173,64 @@ extension GymLog {
         text("Each set counts toward its main muscle group. Custom sets are excluded from the map.",13,.medium,muted)
     }
     func graph(_ values:[Double]) -> some View {
-        let low = max(0,(values.min() ?? 0)-5)
+        let volume = metric == 1
+        let low = volume ? 0 : max(0,(values.min() ?? 0)-5)
         let high = (values.max() ?? 0)+5
+        let ticks = (0...3).map { high - (high-low)*Double($0)/3 }
         return HStack(spacing:8) {
-            VStack(alignment:.trailing) {
-                text(axisLabel(high),11,.medium,muted)
-                Spacer()
-                text(axisLabel((low+high)/2),11,.medium,muted)
-                Spacer()
-                text(axisLabel(low),11,.medium,muted)
-            }
             GeometryReader { g in
-                let w = g.size.width-12
                 let h = g.size.height-12
+                let inset = volume ? min(14,g.size.width/CGFloat(values.count)/2) : 10
+                let w = max(0,g.size.width-2*inset)
                 let points = values.indices.map { i in
-                    CGPoint(x:6+w*(values.count == 1 ? 0.5 : CGFloat(i)/CGFloat(values.count-1)),y:6+h*CGFloat((high-values[i])/(high-low)))
+                    CGPoint(x:inset+w*(values.count == 1 ? 0.5 : CGFloat(i)/CGFloat(values.count-1)),y:6+h*CGFloat((high-values[i])/(high-low)))
                 }
                 ZStack {
-                    VStack { rule; Spacer(); rule; Spacer(); rule }.padding(.vertical,6)
-                    Path { p in
-                        p.move(to:CGPoint(x:points[0].x,y:h+6))
-                        for point in points { p.addLine(to:point) }
-                        p.addLine(to:CGPoint(x:points[points.count-1].x,y:h+6))
-                        p.closeSubpath()
-                    }.fill(LinearGradient(gradient:Gradient(colors:[red.opacity(0.4),red.opacity(0.01)]),startPoint:.top,endPoint:.bottom))
-                    Path { p in
-                        p.move(to:points[0])
-                        for point in points.dropFirst() { p.addLine(to:point) }
-                    }.stroke(red,lineWidth:2.5)
-                    ForEach(points.indices,id:\.self) { i in
-                        if i == points.count-1 || points.count < 25 {
-                            Circle().fill(i == points.count-1 ? ink : base).frame(width:8,height:8).overlay(Circle().stroke(red,lineWidth:2)).position(points[i])
+                    Path { grid in
+                        for i in ticks.indices {
+                            let y = 6+h*CGFloat(i)/3
+                            grid.move(to:CGPoint(x:0,y:y))
+                            grid.addLine(to:CGPoint(x:g.size.width,y:y))
                         }
+                    }.stroke(edge,style:StrokeStyle(lineWidth:1,dash:[2,4]))
+                    if volume {
+                        let width = min(24,g.size.width/CGFloat(points.count)*0.7)
+                        ForEach(points.indices,id:\.self) { i in
+                            let height = max(1,h+6-points[i].y)
+                            RoundedRectangle(cornerRadius:min(6,width/4))
+                                .fill(i == points.count-1 ? red : muted.opacity(0.7))
+                                .frame(width:width,height:height)
+                                .position(x:points[i].x,y:h+6-height/2)
+                        }
+                    } else if let first = points.first, let last = points.last {
+                        let line = Path { path in
+                            path.move(to:first)
+                            for (a,b) in zip(points,points.dropFirst()) {
+                                let dx = (b.x-a.x)*0.42
+                                path.addCurve(to:b,control1:CGPoint(x:a.x+dx,y:a.y),control2:CGPoint(x:b.x-dx,y:b.y))
+                            }
+                        }
+                        Path { fill in
+                            fill.addPath(line)
+                            fill.addLine(to:CGPoint(x:last.x,y:h+6))
+                            fill.addLine(to:CGPoint(x:first.x,y:h+6))
+                            fill.closeSubpath()
+                        }.fill(LinearGradient(gradient:Gradient(colors:[red.opacity(0.32),red.opacity(0.01)]),startPoint:.top,endPoint:.bottom))
+                        line.stroke(red,lineWidth:3)
+                        if points.count < 25 {
+                            ForEach(points.indices.dropLast(),id:\.self) { i in
+                                Circle().fill(base).frame(width:6,height:6).overlay(Circle().stroke(red,lineWidth:2)).position(points[i])
+                            }
+                        }
+                        Circle().fill(red.opacity(0.18)).frame(width:22,height:22)
+                            .overlay(Circle().fill(Color.white).frame(width:9,height:9).overlay(Circle().stroke(red,lineWidth:3))).position(last)
                     }
+                }
+            }
+            VStack(alignment:.trailing,spacing:0) {
+                ForEach(ticks.indices,id:\.self) { i in
+                    if i > 0 { Spacer() }
+                    text(axisLabel(ticks[i]),11,.medium,muted)
                 }
             }
         }.frame(height:153)
@@ -399,7 +424,7 @@ private struct RecordMedal: View {
     @State private var visible = false
 
     var body: some View {
-        Image("award").resizable().scaledToFit().frame(width:204,height:204)
+        artwork("award").scaledToFit().frame(width:204,height:204)
             .shadow(color:Color.red.opacity(0.20),radius:35)
             .scaleEffect(visible || reduceMotion ? 1 : 0.7)
             .rotation3DEffect(.degrees(visible || reduceMotion ? 0 : -65),axis:(x:0,y:1,z:0))

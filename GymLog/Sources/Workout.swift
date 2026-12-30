@@ -37,7 +37,13 @@ extension GymLog {
         resetDraft()
         if newSet {
             showAllSets = false
-            if book.rest > 0 { go("Rest") }
+            if book.rest > 0 {
+                #if os(iOS)
+                withAnimation(reduceMotion ? nil : .easeOut(duration:0.45)) { go("Rest") }
+                #else
+                go("Rest")
+                #endif
+            }
             else if let next = current.nextPosition, next != current.position { select(next) }
         }
         #if os(iOS)
@@ -101,7 +107,7 @@ extension GymLog {
             }
             if !error.isEmpty { text(error,14,.medium,red) }
         }
-        ForEach(book.all.filter { search.isEmpty || ($0.name+" "+$0.equipment+" "+$0.muscle).lowercased().contains(search.lowercased()) },id:\.id) { item in
+        ForEach(book.all.filter { $0.matches(search) },id:\.id) { item in
             liftRow(item.id,item.muscle) { pick(item.id) }
         }
     }
@@ -113,6 +119,7 @@ extension GymLog {
                 ZStack(alignment:.bottomLeading) {
                     #if os(iOS)
                     Motion(id:item.id,paused:paused).aspectRatio(1,contentMode:.fit)
+                        .background(Still(id:item.id))
                     #else
                     Motion(id:item.id,paused:paused).frame(width:278,height:278)
                     #endif
@@ -196,7 +203,7 @@ extension GymLog {
     @ViewBuilder var demonstration: some View {
         #if os(iOS)
         if reduceMotion { Still(id:id) }
-        else { Motion(id:id,paused:false) }
+        else { Motion(id:id,paused:false).background(Still(id:id)) }
         #else
         Motion(id:id,paused:false)
         #endif
@@ -215,7 +222,7 @@ extension GymLog {
                     HStack(spacing:8) {
                         symbol("slider.horizontal.3",muted,14)
                         let setup = book.notes[id] ?? ""
-                        text(setup.isEmpty ? (lift.dumbbell ? "Per hand" : "Add setup") : setup,14,.medium,muted).lineLimit(1)
+                        text(setup.isEmpty ? (lift.equipment == "Dumbbell" ? "Per hand" : "Add setup") : setup,14,.medium,muted).lineLimit(1)
                         text("·  8–12 reps",14,.medium,muted)
                     }.padding(.vertical,6)
                     ZStack(alignment:.bottomTrailing) {
@@ -240,7 +247,7 @@ extension GymLog {
         let prior = last.indices.contains(index) ? last[index] : last.last
         return VStack(spacing:14) {
             if start > 0 || showAllSets {
-                Button { showAllSets.toggle() } label: { text(showAllSets ? "Show latest" : "Show earlier sets",14,.bold,muted) }
+                Button { showAllSets.toggle() } label: { text(showAllSets ? "Show latest" : "Show earlier sets",14,.bold,muted).frame(minHeight:44) }
             }
             ForEach(Array(stride(from:start,to:max(3,entries.count+1),by:3)),id:\.self) { row in
                 HStack(spacing:8) {
@@ -264,11 +271,11 @@ extension GymLog {
                     text("Last time",14,.medium,muted)
                     text(book.label(prior),14,.bold)
                     Button { draft = prior } label: {
-                        text("Match",14,.bold).padding(.horizontal,16).frame(height:36).background(control).clipShape(Capsule())
+                        text("Match",14,.bold).padding(.horizontal,16).frame(height:36).background(control).clipShape(Capsule()).frame(height:44).contentShape(Rectangle())
                     }
                 }.frame(minHeight:44)
             } else {
-                text(lift.dumbbell ? "Enter the weight of one dumbbell." : "Tap a number to enter weight or reps.",14,.medium,muted).frame(minHeight:44)
+                text(lift.weightHint,14,.medium,muted).frame(minHeight:44)
             }
             primary(editing < 0 ? "Log set \(entries.count+1)" : "Save set \(editing+1)","checkmark") { logSet() }
             HStack {

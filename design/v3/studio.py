@@ -1,4 +1,4 @@
-"""Art only for the review prototype. Use the approved exercise rig."""
+"""Render the approved exercise rig for the app and design prototype."""
 import os, sys
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
@@ -41,17 +41,41 @@ def pressCam():
 studio();pressCam()
 opts=sys.argv[sys.argv.index('--')+1:]
 if 'app' in opts:
-    for i in range(19):
+    # A 400-point guide needs 1200 pixels on a 3x display.
+    out=out/'app'
+    out.mkdir(exist_ok=True)
+    def appStudio():
+        s.cycles.use_denoising=True
+        s.cycles.denoiser='OPENIMAGEDENOISE'
+        s.cycles.denoising_input_passes='RGB_ALBEDO_NORMAL'
+        s.cycles.denoising_prefilter='FAST'
+        s.cycles.filter_width=1.15
+        if os.getenv('GYM_METAL')=='1':
+            prefs=b.context.preferences.addons['cycles'].preferences
+            prefs.compute_device_type='METAL'
+            prefs.refresh_devices()
+            for device in prefs.devices:device.use=device.type=='METAL'
+            s.cycles.device='GPU'
+            s.cycles.denoising_use_gpu=True
+    def frame(key,i):
+        export(key+'%02d'%i,1200,12 if i==12 else 6)
+    selected=opts[1:]
+    appStudio()
+    for i in (range(19) if not selected or 'chest' in selected else []):
         pose(i/36)
-        export('chest%02d'%i,480,6)
+        frame('chest',i)
     __file__=str(root/'guides.py')
     exec((root/'guides.py').read_text().split('args=sys.argv')[0])
     studio()
+    appStudio()
     fixed=set(b.data.objects)
-    for m in 'leg row ham shoulder curl crunch lat incline hip dip fly calf'.split():
+    for m in guides:
+        if selected and m not in selected:continue
         for i in range(19):
             scene(m,.5-.5*cos(pi*i/18))
-            export(m+'%02d'%i,480,6)
+            frame(m,i)
+        for mesh in list(b.data.meshes):
+            if not mesh.users:b.data.meshes.remove(mesh)
 elif 'loop' in opts:
     for i in range(25):
         pose(i/48);export('p%02d'%i,480,7)
@@ -61,6 +85,6 @@ else:
     exec((root/'guides.py').read_text().split('args=sys.argv')[0])
     studio()
     fixed=set(b.data.objects)
-    for m in ['leg','row','lat','curl','shoulder','crunch','ham','incline','hip','dip','fly','calf']:
+    for m in guides:
         scene(m,.58)
         export(m,340 if m not in ('leg','row','curl') else 480,9)

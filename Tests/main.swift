@@ -49,4 +49,78 @@ precondition(log.weight(90) == "40.82 kg")
 log.history.removeLast()
 precondition(log.best("chest") == 90)
 precondition(log.week(now).count == 7)
+
+// Re-entering a converted weight to two decimals must not award a "+0" record.
+var mixed = Logbook()
+var baseline = Workout(name:"Open",lifts:["chest"])
+baseline.sets["chest"] = [Entry(pounds:100,reps:8)]
+mixed.history.append(baseline)
+mixed.kg = true
+let equivalent = Double(mixed.show(100))! / mixed.scale
+baseline.sets["chest"] = [Entry(pounds:equivalent,reps:10)]
+mixed.history.append(baseline)
+precondition(mixed.improvements(1).isEmpty)
+baseline.sets["chest"] = [Entry(pounds:equivalent+2.5/mixed.scale,reps:10)]
+mixed.history.append(baseline)
+precondition(mixed.improvements(2) == ["chest"])
+// Adding library-only lifts must not reorder the existing routines.
+precondition(Set(library.map { $0.id }).count == library.count)
+precondition(plans.map { plan in plan.map { library[$0].id } } == [
+    ["chest","leg","row","ham","shoulder","curl","crunch"],
+    ["leg","lat","incline","hip","dip","fly","calf"], []
+])
+let additions = ["hack","rdl","extension","bench","lateral","hammer"]
+var expandedBook = Logbook()
+func results(_ query: String) -> [String] {
+    expandedBook.all.filter { $0.matches(query) }.map { $0.id }
+}
+precondition(results("  RDL ") == ["rdl"] && results("deadlift barbell") == ["rdl"])
+precondition(results("machine quads") == ["hack","extension"])
+precondition(results("legs").contains("rdl"))
+precondition(results("dumbbell") == ["curl","fly","bench","lateral","hammer"])
+precondition(results("   ").count == library.count)
+var extraSession = Workout(name:"Open",lifts:additions,started:now)
+for key in additions {
+    precondition(expandedBook.lift(key).cues.count == 3)
+    extraSession.sets[key] = [light]
+}
+extraSession.ended = now.addingTimeInterval(600)
+expandedBook.history = [extraSession]
+for key in additions { extraSession.sets[key] = [heavy] }
+expandedBook.history.append(extraSession)
+let decodedBook = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(expandedBook))
+precondition(decodedBook.improvements(1) == additions)
+precondition(decodedBook.coverage(now) == ["Legs":6,"Chest":2,"Shoulders":2,"Arms":2])
+for key in additions {
+    precondition(decodedBook.record(key)?.1 == heavy)
+    precondition(decodedBook.suggestion(key,0) == heavy)
+}
+// A full routine should advance exactly once per three sets, including after a rest.
+for (planIndex, indices) in plans.prefix(2).enumerated() {
+    var full = Workout(name:routines[planIndex],lifts:indices.map { library[$0].id },started:now)
+    for index in full.lifts.indices {
+        precondition(full.position == index)
+        let key = full.current
+        for count in 1...3 {
+            full.sets[key,default:[]].append(light)
+            full.startRest(15,at:now)
+            precondition(full.secondsLeft(at:now.addingTimeInterval(15)) == 0)
+            full.startRest(0,at:now)
+            if count < 3 { precondition(full.nextPosition == index) }
+        }
+        if let next = full.nextPosition { full.position = next }
+    }
+    precondition(full.count == 21 && full.nextPosition == nil)
+    precondition(full.volume == 18900)
+}
+var open = Workout(name:"Open",lifts:["custom0"],started:now)
+open.sets["custom0"] = [heavy]
+open.ended = now.addingTimeInterval(90)
+var customLog = Logbook()
+customLog.custom = [Lift("custom0","Farmer carry","Other")]
+customLog.notes["custom0"] = "Two lengths"
+customLog.history = [open]
+let restored = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(customLog))
+precondition(restored == customLog && restored.coverage(now) == ["Other":1])
+precondition(restored.record("custom0")?.1 == heavy)
 print("Workout, rest, progression and persistence checks passed")

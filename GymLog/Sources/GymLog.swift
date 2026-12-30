@@ -78,6 +78,11 @@ struct GymLog: View {
                     .frame(maxWidth:610,alignment:.leading)
                     .frame(maxWidth:.infinity)
                 }.id(page)
+                #if os(iOS)
+                .background(base)
+                .transition(page == "Rest" ? .asymmetric(insertion:.move(edge:.bottom),removal:.identity) : .identity)
+                .zIndex(page == "Rest" ? 1 : 0)
+                #endif
                 if tabs.contains(page) { navigation }
             }
         }
@@ -343,7 +348,7 @@ struct GymLog: View {
     }
     @ViewBuilder func equipmentIcon(_ item:Lift) -> some View {
         if item.cues.isEmpty { symbol("dumbbell.fill",ink,22) }
-        else { Still(id:item.id) }
+        else { Still(id:item.id,thumbnail:true) }
     }
     func liftRow(_ key:String, _ detail:String = "", _ action:@escaping ()->Void) -> some View {
         let item = book.lift(key)

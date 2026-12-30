@@ -17,3 +17,15 @@ python motion.py
 ```
 
 The PDF build checks link destinations and walks the sample flow in both themes.
+
+## Rebuild iPhone artwork
+
+Run these commands from the repository root with Blender 4.3 and FFmpeg on the path.
+
+```sh
+bash design/v3/render-loops.sh
+blender -b -t 4 -P design/cover.py -- app
+blender -b -t 4 -P design/v3/award.py -- app
+```
+
+The first command exports 1200 × 1200 guides and both video themes plus 192 × 192 thumbnails for 64-point rows on 3× screens. It accepts exercise IDs to limit the render, for example `bash design/v3/render-loops.sh hack rdl`. Set `GYM_METAL=1` on a Metal-capable Mac for GPU rendering. Use `--encode-only` to reuse the finished frames in `../scratch/v3/app` when changing the encoder.

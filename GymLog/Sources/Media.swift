@@ -4,6 +4,12 @@ import Foundation
 import UIKit
 import AVFoundation
 
+// These are standalone bundle PNGs. Resolve them before the first SwiftUI frame.
+func artwork(_ name: String) -> Image {
+    let image = UIImage(named:name).map { Image(uiImage:$0) } ?? Image(name)
+    return image.resizable().interpolation(.high)
+}
+
 // The looper owns its queue for the lifetime of a single exercise.
 final class LoopView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -46,7 +52,7 @@ struct Cover: View {
             ZStack {
                 Color.black
                 #if os(iOS)
-                Image(plate ? "plate" : "cover").resizable().scaledToFill()
+                artwork(plate ? "plate" : "cover").scaledToFill()
                     .frame(width:geometry.size.width,height:geometry.size.height).clipped().offset(y:-15)
                 #else
                 HStack(spacing:0) {
@@ -72,9 +78,11 @@ struct Cover: View {
 
 struct Still: View {
     let id: String
+    // Avoid decoding every full guide when scrolling the library.
+    var thumbnail = false
     var body: some View {
         #if os(iOS)
-        Image(id).resizable().scaledToFit()
+        artwork(thumbnail ? "Thumbnails/" + id : id).scaledToFit()
         #else
         Sketch(id:id,phase:0.4)
         #endif

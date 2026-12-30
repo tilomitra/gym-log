@@ -21,26 +21,73 @@ def scene(move,u):
     def isM(*vals):return move in vals
     fly=isM('fly')
     tilt={'crunch':.04+.55*u,'fly':1.13,'incline':-.70,'hip':-1.15-.37*u,'leg':-.33,'dip':.05}.get(move,-.10)
+    if isM('rdl'):tilt=.04+1.07*u
+    if isM('hack'):tilt=-.69
+    if isM('bench'):tilt=-pi/2
+    if isM('lateral','hammer'):tilt=0
     sine=sin(tilt);c=cos(tilt)
     def body(z,y=0,x=0):return base+V((z*sine+c*x,y,z*c-sine*x))
     base=V((.08,0,.612))
     if isM('calf'):base.z+=.058*u
     if isM('hip'):base=V((-.11-.465*sine,0,.607-.465*c))
+    if isM('bench'):base=V((.25,0,.576))
+    if isM('lateral','hammer'):base=V((0,0,.983))
+    if isM('hack'):base=V((-.27,0,.865))-V((sine,0,c))*.39*u
+    if isM('rdl'):
+        # Keep both feet fixed while the hips travel back over soft knees.
+        kneeX=.042-.061*u
+        hipX=-.018-.275*u
+        base=V((hipX,0,.106+sqrt(.465**2-kneeX**2)+sqrt(.43**2-(kneeX-hipX)**2)))
     if fly:base=V((0,0,.89))
-    if isM('row','lat','leg'):s.camera.location=(2,-6,2.4);target=(.29,0,1.04)
+    if isM('bench'):s.camera.location=(3,-5,3.2);target=(.08,0,.67)
+    elif isM('hack'):s.camera.location=(2.4,-6,2.55);target=(-.14,0,.81)
+    elif isM('lateral','hammer'):s.camera.location=(6,-2.8,2.25);target=(.07,0,.95)
+    elif isM('rdl'):s.camera.location=(3.1,-6,2.3);target=(.06,0,.96)
+    elif isM('extension'):s.camera.location=(2.3,-6,2.2);target=(.37,0,.775)
+    elif isM('row','lat','leg'):s.camera.location=(2,-6,2.4);target=(.29,0,1.04)
     elif isM('hip','incline'):s.camera.location=(1,-6,2.7);target=(.06,0,.8)
     elif isM('fly','shoulder','curl','dip'):s.camera.location=(5,-3,2.35);target=(.14,0,.95)
     else:s.camera.location=(1.7,-6,2.3);target=(.16,0,.93)
     s.camera.rotation_euler=(V(target)-s.camera.location).to_track_quat('-Z','Y').to_euler()
     if fly:s.camera.location=(6,-1.8,2.6);s.camera.rotation_euler=(V((.24,0,.91))-s.camera.location).to_track_quat('-Z','Y').to_euler()
     s.camera.data.ortho_scale=2.38 if not isM('hip','incline','curl','dip','crunch','calf','ham') else 2.01
-    if not fly:
+    if isM('rdl','lateral','hammer'):s.camera.data.ortho_scale=2.12
+    if isM('bench','extension'):s.camera.data.ortho_scale=1.84
+    if isM('hack'):
+        s.camera.data.ortho_scale=2.29
+        box((-.23,0,.046),(1.98,.12,.085),steel)
+        box((.565,0,.296),(.62,.64,.079),iron,.018,tilt)
+        box(body(.27,0,-.15),(.085,.34,.79),pad,.035,tilt)
+        for side in (-1,1):
+            y=.19*side
+            rail=body(0,y,-.248)
+            along=V((sine,0,c))
+            bottom=rail-along*((rail.z-.06)/c)
+            top=bottom+along*1.97
+            pin(bottom,top,.032,chrome)
+            beam(top,(top.x,y,.043),(.063,.063),steel)
+            if side == 1:
+                for x in (top.x,bottom.x):box((x,0,.046),(.106,.56,.087),iron)
+            beam(bottom,(.59,y,.28),(.08,.08),steel)
+            box(body(.26,y,-.24),(.11,.106,.65),steel,.018,tilt)
+            box(body(.596,y,-.004),(.46,.13,.09),pad,.025,tilt)
+            pin(body(.34,y,-.235),body(.34,side*.56,-.235),.032,chrome)
+            pin(body(.34,side*.30,-.235),body(.34,side*.407,-.235),.18,iron)
+            pin(body(.60,y,.18),body(.44,y,.317),.021,grip)
+            pin(body(.6,y,.18),body(.6,side*.214,.18),.024,gold)
+    elif isM('bench'):
+        box((-.102,0,.419),(1.23,.305,.093),pad,.034)
+        beam((-.62,0,.329),(.43,0,.329),(.08,.08),steel)
+        for x in (-.546,.356):
+            box((x,0,.19),(.09,.082,.34),steel)
+            box((x,0,.039),(.095,.55,.072),iron)
+    elif not isM('fly','lateral','hammer','rdl'):
         box((.12,0,.056),(.95,.102,.108),steel)
         for x in [-.29,.52]:box((x,0,.049),(.13,.71,.095),iron,.025)
         seat=(.098,0,.477) if move!='hip' else (-.29,0,.485)
         box(seat,(.387,.382,.087),pad,.038)
         box((seat[0],0,.25),(.103,.117,.4),steel)
-        if isM('leg','incline','ham','shoulder','dip','curl'):
+        if isM('leg','incline','ham','extension','shoulder','dip','curl'):
             beam(body(-.13,0,-.186),body(.66,0,-.186),(.066,.078),steel)
             box(body(.33,0,-.141),(.089,.331,.773),pad,.04,tilt)
             beam((.12,0,.18),body(0,0,-.18),(.073,.072),steel)
@@ -95,12 +142,17 @@ def scene(move,u):
         if move=='hip':ankle.x=.796
         if move=='calf':ankle.z+=.058*u;rotation=.35*u
         if fly:ankle.x=.046
+        if isM('rdl','hammer','lateral'):ankle=V((0,.125*j,.106))
+        if isM('bench'):ankle=V((.691,.238*j,.106))
+        if isM('hack'):ankle=V((.426,.148*j,.352));rotation=tilt
         knee=solve(hip,ankle,V((1,0,1)),.43,.465)
-        if move=='ham':
-            knee=V((.503,.125*j,.58));rotation=-1.31+1.42*u
+        if isM('rdl'):knee=V((kneeX,.115*j,.106+sqrt(.465**2-kneeX**2)))
+        if isM('ham','extension'):
+            knee=V((.503,.125*j,.58))
+            rotation=-1.31+1.42*u if move=='ham' else .025-1.535*u
             ankle=knee+V((-.46*sin(rotation),0,-.46*cos(rotation)))
             if j==-1:
-                p=ankle.lerp(knee,.2)+V((-.085*cos(rotation),0,.085*sin(rotation)))
+                p=ankle.lerp(knee,.2)+V((-.085*cos(rotation),0,.085*sin(rotation)))*(1 if move=='ham' else -1)
                 pin((p.x,-.266,p.z),(p.x,.266,p.z),.069,pad)
                 beam((knee.x,-.262,knee.z),(p.x,-.262,p.z),(.046,.046),steel)
                 box((.50,-.263,.303),(.061,.07,.581),steel)
@@ -118,6 +170,26 @@ def scene(move,u):
             elbow=a+V((.032,j*.066,-.302));ang=-1.32+2.58*u
             hand=elbow+V((.343*cos(ang),.03*j,.343*sin(ang)))
             dumb(hand,j,(0,1,0))
+        elif move=='hammer':
+            elbow=a+V((.025,j*.09,-.294));ang=-1.36+2.53*u
+            hand=elbow+V((.343*cos(ang),.028*j,.343*sin(ang)))
+            dumb(hand,j,(-sin(ang),0,cos(ang)))
+        elif move=='lateral':
+            ang=.105+1.43*u
+            elbow=a+V((.024,j*.309*sin(ang),-.309*cos(ang)))
+            hand=elbow+V((.124,j*.32*sin(ang),-.32*cos(ang)))
+            dumb(hand,j,(1,0,0))
+        elif move=='rdl':
+            barX=.15-.059*u+.055*sin(pi*u)
+            hand=V((barX,.262*j,a.z-sqrt(.654**2-(a.x-barX)**2-.087**2)))
+            elbow=a.lerp(hand,.31/.654)
+            if j==-1:
+                def bar(y):return V((barX,y,hand.z))
+                pin(bar(-.925),bar(.925),.018,chrome)
+                for side in (-1,1):
+                    pin(bar(.59*side),bar(.91*side),.035,steel)
+                    pin(bar(.62*side),bar(.716*side),.182,iron)
+                    pin(bar(.71*side),bar(.736*side),.066,gold)
         elif move=='fly':
             ang=.10+1.32*u
             elbow=a+V((.03,j*.306*sin(ang),-.306*cos(ang)))
@@ -125,6 +197,11 @@ def scene(move,u):
             dumb(hand,j,(1,0,0))
         else:
             hand=V((.29,.232*j,.572))
+            if move=='hack':hand=body(.509,.19*j,.258);pole=V((.5,j,-1))
+            if move=='bench':
+                hand=V((a.x+.15-.15*u,j*(.436-.196*u),a.z+.29+.355*u))
+                pole=V((.61,j,-.55))
+                dumb(hand,j,(0,1,0))
             if move=='leg':hand=V((.165,.236*j,.534))
             if move=='lat':hand=V((.13,.378*j,1.68-.59*u));pole=V((-.3,j,-1))
             if move=='row':hand=V((.628-.433*u,.199*j,.88))
@@ -152,9 +229,10 @@ def scene(move,u):
         ball(elbow,.047,clay)
         loft(elbow,hand,[(0,.046),(.18,.056),(.38,.05),(.76,.032),(.93,.034)],clay)
         ball(hand,(.053,.049,.06),clay,-.3)
+guides='leg row ham shoulder curl crunch lat incline hip dip fly calf hack rdl extension bench lateral hammer'.split()
 args=sys.argv[sys.argv.index('--')+1:]
 for i in map(int,args):
-    for move in 'leg row ham shoulder curl crunch lat incline hip dip fly calf'.split():
+    for move in guides:
         scene(move,.5-.5*cos(pi*i/18))
         s.render.filepath=os.path.abspath('../scratch/poses/%s%02d.png'%(move,i))
         b.ops.render.render(write_still=True)

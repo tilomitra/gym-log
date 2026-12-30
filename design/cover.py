@@ -1,5 +1,8 @@
 """Render the black dumbbell rack for the workout header with Blender 4.3."""
 import bpy as b
+import sys
+from pathlib import Path
+app = "--" in sys.argv and "app" in sys.argv[sys.argv.index("--")+1:]
 from math import pi
 from mathutils import Vector
 b.ops.wm.read_factory_settings(use_empty=True)
@@ -56,7 +59,7 @@ for i in range(-4,4):
     for label,size,z in [(str(30+5*i),.364,.042),('L B',.084,-.16)]:
         b.ops.object.text_add(location=(x,-1.095,z),rotation=(pi/2,0,0))
         t=b.context.object.data;t.align_x='CENTER';t.align_y='CENTER';t.body=label;t.size=size
-        t.offset=.004;t.extrude=.002;t.materials.append(ink)
+        t.offset=.001 if app and label=="L B" else .004;t.extrude=.002;t.materials.append(ink)
 def light(pos,target,energy,size,width,color=(1,1,1)):
     b.ops.object.light_add(type='AREA',location=pos)
     o=b.context.object;o.data.energy=energy;o.data.shape='RECTANGLE';o.data.size=size;o.data.size_y=width;o.data.color=color
@@ -73,5 +76,14 @@ cam.data.lens=92
 cam.data.dof.use_dof=True
 cam.data.dof.focus_distance=(cam.location-Vector((0,-1,0))).length
 cam.data.dof.aperture_fstop=.65
-s.render.filepath=b.path.abspath('cover.png')
+if app:
+    # The full-bleed dark header crops this wide image to fill its height.
+    cam.data.dof.use_dof=False
+    s.render.resolution_x=2544
+    s.render.resolution_y=1440
+    s.cycles.filter_width=1.15
+    s.cycles.use_denoising=True
+    s.render.filepath=str(Path(__file__).resolve().parents[1]/'GymLog/Resources/cover.png')
+else:
+    s.render.filepath=b.path.abspath('cover.png')
 b.ops.render.render(write_still=True)

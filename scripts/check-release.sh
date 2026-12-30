@@ -15,4 +15,6 @@ plutil -lint "$app/Info.plist" "$app/PrivacyInfo.xcprivacy"
 for file in GymLog/Resources/*.{mp4,png} GymLog/Resources/Anton-Regular.ttf; do
     test -s "$app/$(basename "$file")" || { echo "Missing $file"; exit 1; }
 done
+xcrun swiftc GymLog/Sources/Log.swift Tests/Media.swift -o "$out/media-tests"
+"$out/media-tests" "$app"
 echo "Unsigned archive verified at $out/GymLog.xcarchive"

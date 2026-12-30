@@ -1,6 +1,6 @@
 # Gym Log
 
-An offline SwiftUI workout log for iPhone running iOS 17 or later. Start Full Body A or B, or make an open workout. The built-in routines focus on machines and dumbbells. Each of the 13 exercises includes a silent 3D demonstration, technique cues and personal setup notes.
+An offline SwiftUI workout log for iPhone running iOS 17 or later. Start Full Body A or B, or make an open workout. Choose **Open workout** or **Add exercise** to search the 19 built-in exercises by name, muscle or equipment. Try `RDL` for Romanian deadlift or `quads` for hack squat and leg extension. Each exercise includes a silent 3D demonstration, technique cues and personal setup notes.
 
 [Install and distribute with TestFlight](TESTFLIGHT.md) · [Release checks](https://github.com/tilomitra/gym-log/actions/workflows/ios.yml) · [Design references](design/v3/)
 

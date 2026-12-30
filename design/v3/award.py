@@ -52,5 +52,11 @@ key((-4,-1,-1),340,1.5,1,(.78,.84,1))
 key((2,1,1.5),510,1,4,(1,.034,.012))
 key((3,-1,-2),160,.8,4,(1,1,1))
 key((0,-3,-1),75,.5,2,(1,1,1))
+if '--' in sys.argv and 'app' in sys.argv[sys.argv.index('--')+1:]:
+    s.render.resolution_x=s.render.resolution_y=1024
+    s.cycles.samples=40
+    s.cycles.use_denoising=True
+    s.cycles.filter_width=1.15
+    out=root.parent/'GymLog/Resources'
 s.render.filepath=str(out/'award.png')
 b.ops.render.render(write_still=True)

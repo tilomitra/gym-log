@@ -4,7 +4,7 @@ import SwiftUI
 extension GymLog {
     var medal: some View {
         #if os(iOS)
-        Image("award").resizable().scaledToFit()
+        artwork("award").scaledToFit()
         #else
         Circle().fill(control).overlay(Circle().stroke(red,lineWidth:3))
             .overlay(symbol("trophy.fill",ink,25))
@@ -14,7 +14,7 @@ extension GymLog {
     func recovery(_ height: CGFloat) -> some View {
         let next = active.restTarget ?? active.nextPosition
         let previous = max(book.best(id) ?? 0,entries.dropLast().map { $0.pounds }.max() ?? 0)
-        let record = (entries.last?.pounds ?? 0) > previous && book.best(id) != nil
+        let record = book.best(id) != nil && book.beatsRecord(entries.last?.pounds ?? 0,previous:previous)
         return VStack(spacing:18) {
             workoutHeader
             HStack(spacing:12) {

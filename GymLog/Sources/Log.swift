@@ -5,8 +5,25 @@ struct Lift: Codable, Equatable {
     let name: String
     let muscle: String
     let cues: [String]
-    var dumbbell: Bool { id == "curl" || id == "fly" }
-    var equipment: String { cues.isEmpty ? "Custom" : dumbbell ? "Dumbbell" : "Machine" }
+    var equipment: String {
+        guard !cues.isEmpty else { return "Custom" }
+        switch id {
+        case "curl", "fly", "bench", "lateral", "hammer": return "Dumbbell"
+        case "rdl": return "Barbell"
+        default: return "Machine"
+        }
+    }
+    var weightHint: String {
+        switch equipment {
+        case "Dumbbell": return "Enter the weight of one dumbbell."
+        case "Barbell": return "Include the bar and all plates."
+        default: return "Tap a number to enter weight or reps."
+        }
+    }
+    func matches(_ query: String) -> Bool {
+        let terms = [name, equipment, muscle, group, id == "rdl" ? "RDL" : ""].joined(separator: " ").lowercased()
+        return query.lowercased().split(whereSeparator: { $0.isWhitespace }).allSatisfy { terms.contains($0) }
+    }
 
     init(_ id: String, _ name: String, _ muscle: String, _ cues: [String] = []) {
         self.id = id
@@ -29,7 +46,13 @@ let library: [Lift] = [
     Lift("hip","Hip thrust","Glutes",["Support your upper back on the pad and center the belt over your hips.","Drive through your feet until your trunk is in line with your thighs.","Lower your hips without arching your back."]),
     Lift("dip","Triceps dip","Triceps",["Sit upright with your elbows pointing back.","Press the handles down while keeping your shoulders relaxed.","Bend your elbows slowly to return."]),
     Lift("fly","Dumbbell reverse fly","Rear delts",["Hinge at your hips with soft knees and a neutral spine.","Raise the weights out to the sides with a slight bend in your elbows.","Lower without swinging. Record one dumbbell’s weight."]),
-    Lift("calf","Calf raise","Calves",["Set the pad just above your knees and support the balls of your feet.","Lift your heels and pause at the top.","Lower your heels slowly through a comfortable range."])
+    Lift("calf","Calf raise","Calves",["Set the pad just above your knees and support the balls of your feet.","Lift your heels and pause at the top.","Lower your heels slowly through a comfortable range."]),
+    Lift("hack","Hack squat","Quads",["Set your shoulders under the pads and plant both feet on the platform.","Keep your back against the pad as you bend your knees in line with your toes.","Press through your whole foot to rise with control."]),
+    Lift("rdl","Romanian deadlift","Hamstrings",["Stand tall with the bar against your thighs and a slight bend in your knees.","Push your hips back, keeping your spine neutral and the bar close to your legs.","Stop when you feel a stretch in your hamstrings. Drive your hips forward to stand tall."]),
+    Lift("extension","Leg extension","Quads",["Line up your knees with the pivot and rest the roller just above your ankles.","Keep your hips on the seat as you straighten your knees.","Pause briefly, then lower the pad with control."]),
+    Lift("bench","Dumbbell bench press","Chest",["Lie on a flat bench with your feet planted and the dumbbells beside your chest.","Keep your wrists over your elbows as you press the weights up.","Lower slowly to a comfortable depth. Record one dumbbell’s weight."]),
+    Lift("lateral","Lateral raise","Shoulders",["Stand tall with a dumbbell at each side and a slight bend in your elbows.","Raise your arms out to the sides to about shoulder height.","Lower without swinging. Record one dumbbell’s weight."]),
+    Lift("hammer","Hammer curl","Biceps",["Hold a dumbbell in each hand with your palms facing in.","Keep your elbows at your sides and curl the weights toward your shoulders.","Lower slowly without twisting your wrists. Record one dumbbell’s weight."])
 ]
 let routines = ["Full Body A","Full Body B","Open"]
 let plans = [[0,1,2,3,4,5,6],[1,7,8,9,10,11,12],[]]
@@ -176,7 +199,7 @@ extension Workout {
 extension Lift {
     var group: String {
         switch muscle {
-        case "Glutes", "Calves", "Hamstrings": return "Legs"
+        case "Glutes", "Calves", "Hamstrings", "Quads": return "Legs"
         case "Rear delts": return "Shoulders"
         case "Biceps", "Triceps": return "Arms"
         default: return muscle
@@ -207,12 +230,16 @@ extension Logbook {
     func previousBest(_ key: String, before index: Int) -> Double? {
         history.prefix(max(0,index)).compactMap { $0.best(key) }.max()
     }
+    // Converted weights can differ by a fraction of the smallest displayed unit.
+    func beatsRecord(_ pounds: Double, previous: Double) -> Bool {
+        pounds > previous && show(pounds) != show(previous) && show(pounds - previous) != "0"
+    }
     func improvements(_ index: Int) -> [String] {
         guard history.indices.contains(index) else { return [] }
         let session = history[index]
         return session.lifts.filter { key in
             guard let last = previousBest(key,before:index), let best = session.best(key) else { return false }
-            return best > last + 0.00001
+            return beatsRecord(best,previous:last)
         }
     }
 }
