@@ -34,7 +34,9 @@ struct GymLog: View {
     @State var savedIndex = -1
     @State var metric = 0
     @State var finishBack = "Workout"
-    @State var restTarget: Int?
+    #if os(iOS)
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    #endif
     @State var allBests = false
     @State var showAllSets = false
     @State var choosingNext = false
@@ -64,19 +66,19 @@ struct GymLog: View {
     var body: some View {
         GeometryReader { bounds in
             VStack(spacing:0) {
-            ScrollView(.vertical,showsIndicators:false) {
-                VStack(alignment:.leading,spacing:18) {
-                    if page == "Workout" { logger(bounds.size.height) }
-                    else if page == "Rest" { recovery(bounds.size.height) }
-                    else { content }
-                }
-                .padding(.horizontal,20)
-                .padding(.top,10)
-                .padding(.bottom,tabs.contains(page) ? 22 : 10)
-                .frame(maxWidth:610,alignment:.leading)
-                .frame(maxWidth:.infinity)
-            }.id(page)
-            if tabs.contains(page) { navigation }
+                ScrollView(.vertical,showsIndicators:false) {
+                    VStack(alignment:.leading,spacing:18) {
+                        if page == "Workout" { logger(bounds.size.height) }
+                        else if page == "Rest" { recovery(bounds.size.height) }
+                        else { content }
+                    }
+                    .padding(.horizontal,20)
+                    .padding(.top,10)
+                    .padding(.bottom,tabs.contains(page) ? 22 : 10)
+                    .frame(maxWidth:610,alignment:.leading)
+                    .frame(maxWidth:.infinity)
+                }.id(page)
+                if tabs.contains(page) { navigation }
             }
         }
         .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -84,11 +86,18 @@ struct GymLog: View {
         .background(base.ignoresSafeArea())
         .buttonStyle(.plain)
         .preferredColorScheme(book.appearance == 0 ? nil : dark ? .dark : .light)
-        .onChange(of:book) { newValue in newValue.save() }
         .onAppear { date = Date() }
+        #if os(iOS)
+        .onChange(of:book) { _, updated in updated.save() }
+        .onChange(of:applicationPhase) { _, phase in
+            if phase == .active { date = Date() }
+        }
+        #else
+        .onChange(of:book) { newValue in newValue.save() }
         .onChange(of:applicationPhase) { phase in
             if phase == .active { date = Date() }
         }
+        #endif
     }
 
     @ViewBuilder var content: some View {
@@ -127,6 +136,10 @@ struct GymLog: View {
         #else
         if s == "trophy.fill" || s == "trophy" {
             text("★",size,.bold,color)
+        } else if s == "sun.max" || s == "moon" {
+            text(s == "sun.max" ? "☀" : "☾",23,.medium,color)
+        } else if s == "arrow.up.left.and.arrow.down.right" {
+            text("↗",21,.bold,color)
         } else if s == "record.circle" {
             Circle().stroke(red,lineWidth:1.8).frame(width:18,height:18)
                 .overlay(Circle().fill(red).frame(width:8,height:8))
@@ -253,7 +266,7 @@ struct GymLog: View {
                 }
                 Button {
                     if book.active == nil { go("Plans") }
-                    else { planBack = "Train"; go("Exercises") }
+                    else { exerciseList() }
                 } label: {
                     symbol(book.active == nil ? swap : "list.bullet",.white,20).frame(width:55,height:55)
                         .background(Color(white:0.17)).clipShape(Circle())

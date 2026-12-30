@@ -293,7 +293,6 @@ extension GymLog {
                     sessionIndex = book.history.count-1
                     savedIndex = sessionIndex
                     expanded = false
-                    restTarget = nil
                     go("Summary")
                 }
             }
@@ -341,7 +340,11 @@ extension GymLog {
                             .rotationEffect(.degrees(Double(index*77)))
                             .offset(x:CGFloat(cos(angle))*radius,y:CGFloat(sin(angle))*radius*0.71)
                     }
+                    #if os(iOS)
+                    RecordMedal()
+                    #else
                     medal.frame(width:204,height:204)
+                    #endif
                 }.frame(maxWidth:.infinity,minHeight:214)
                 title("Workout complete",43)
                 text("\(count) of \(book.goal) this week." + (count >= book.goal ? " Goal reached." : ""),17,.semibold,muted)
@@ -389,3 +392,21 @@ extension GymLog {
         }.frame(maxWidth:.infinity)
     }
 }
+
+#if os(iOS)
+private struct RecordMedal: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+
+    var body: some View {
+        Image("award").resizable().scaledToFit().frame(width:204,height:204)
+            .shadow(color:Color.red.opacity(0.20),radius:35)
+            .scaleEffect(visible || reduceMotion ? 1 : 0.7)
+            .rotation3DEffect(.degrees(visible || reduceMotion ? 0 : -65),axis:(x:0,y:1,z:0))
+            .onAppear {
+                withAnimation(.spring(duration:0.65,bounce:0.28)) { visible = true }
+            }
+            .accessibilityHidden(true)
+    }
+}
+#endif

@@ -47,6 +47,7 @@ struct Workout: Codable, Equatable {
     var sets: [String:[Entry]] = [:]
     var position = 0
     var restUntil: Date?
+    var restTarget: Int?
     var pausedRest: Int?
     var restLength: Int?
     var count: Int { sets.values.reduce(0) { $0 + $1.count } }
@@ -135,6 +136,7 @@ extension Workout {
         return max(0, Int(ceil((restUntil ?? now).timeIntervalSince(now))))
     }
     mutating func startRest(_ seconds: Int, at now: Date) {
+        restTarget = nil
         pausedRest = nil
         restLength = seconds > 0 ? seconds : nil
         restUntil = seconds > 0 ? now.addingTimeInterval(Double(seconds)) : nil

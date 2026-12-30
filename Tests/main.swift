@@ -17,13 +17,22 @@ session.startRest(90,at:now)
 session.toggleRest(at:now.addingTimeInterval(10))
 session.adjustRest(-15,at:now.addingTimeInterval(60))
 precondition(session.secondsLeft(at:now.addingTimeInterval(100)) == 65)
+session.restTarget = 2
 log.active = session
 let saved = try JSONEncoder().encode(log)
 var resumed = try JSONDecoder().decode(Logbook.self,from:saved)
 precondition(resumed.active == session)
 resumed.active?.toggleRest(at:now.addingTimeInterval(120))
 precondition(resumed.active?.secondsLeft(at:now.addingTimeInterval(180)) == 5)
+// Data written by the earlier release has no pause or next-lift fields.
+var legacy = try JSONSerialization.jsonObject(with:saved) as! [String:Any]
+var existing = legacy["active"] as! [String:Any]
+for key in ["restLength","restTarget","pausedRest"] { existing.removeValue(forKey:key) }
+legacy["active"] = existing
+let old = try JSONDecoder().decode(Logbook.self,from:JSONSerialization.data(withJSONObject:legacy))
+precondition(old.active?.sets == session.sets && old.active?.restTarget == nil)
 session.startRest(0,at:now)
+precondition(!session.resting && session.restTarget == nil)
 session.ended = now.addingTimeInterval(2400)
 log.active = nil
 log.history.append(session)

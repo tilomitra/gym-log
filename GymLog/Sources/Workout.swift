@@ -7,7 +7,6 @@ import UIKit
 extension GymLog {
     func begin(_ keys:[String]) {
         guard !keys.isEmpty, book.active == nil else { return }
-        restTarget = nil
         book.active = Workout(name:routines[routine],lifts:keys)
         select(0)
     }
@@ -15,7 +14,6 @@ extension GymLog {
         guard active.lifts.indices.contains(index) else { return }
         book.active?.position = index
         book.active?.startRest(0,at:Date())
-        restTarget = nil
         showAllSets = false
         editing = -1
         resetDraft()
@@ -55,7 +53,11 @@ extension GymLog {
     func showGuide(_ key:String) {
         back = page
         guideID = key
+        #if os(iOS)
+        paused = reduceMotion
+        #else
         paused = false
+        #endif
         note = book.notes[key] ?? ""
         go("Guide")
     }
@@ -130,8 +132,12 @@ extension GymLog {
         }
         caption("My setup")
         TextField("Seat, grip or other notes",text:$note).padding(14).background(surface).cornerRadius(12)
+            #if os(iOS)
+            .onChange(of:note) { _, updated in book.notes[guideID] = updated }
+            #else
             .onChange(of:note) { updated in book.notes[guideID] = updated }
-        primary(back == "Workout" ? "Back to workout" : "Back to training") { go(back) }
+            #endif
+        primary(back == "Rest" ? "Back to rest" : back == "Workout" ? "Back to workout" : "Back to training") { go(back) }
     }
     func resume() {
         if active.resting { go("Rest") }
@@ -139,7 +145,7 @@ extension GymLog {
     }
     func switchLift(_ index: Int) {
         if choosingNext && active.resting && (page == "Select" || page == "Exercises") {
-            restTarget = index
+            book.active?.restTarget = index
             go("Rest")
         } else { select(index) }
     }
@@ -187,8 +193,16 @@ extension GymLog {
             }
         }
     }
+    @ViewBuilder var demonstration: some View {
+        #if os(iOS)
+        if reduceMotion { Still(id:id) }
+        else { Motion(id:id,paused:false) }
+        #else
+        Motion(id:id,paused:false)
+        #endif
+    }
     func logger(_ height: CGFloat) -> some View {
-        let size = min(270,max(124,height - 537))
+        let size = min(270,max(112,height - 553))
         return VStack(spacing:0) {
             workoutHeader.padding(.bottom,16)
             HStack {
@@ -206,7 +220,7 @@ extension GymLog {
                     }.padding(.vertical,6)
                     ZStack(alignment:.bottomTrailing) {
                         if !lift.cues.isEmpty {
-                            Motion(id:id,paused:false).frame(width:size,height:size).frame(maxWidth:.infinity)
+                            demonstration.frame(width:size,height:size).frame(maxWidth:.infinity)
                         } else {
                             symbol("dumbbell.fill",muted,60).frame(maxWidth:.infinity,minHeight:size)
                         }
@@ -262,7 +276,7 @@ extension GymLog {
                 text("Auto rest · " + (book.rest == 0 ? "Off" : clock(book.rest)),13,.semibold,muted)
             }
         }.padding(.top,18).padding(.horizontal,20).padding(.bottom,8)
-            .background(base.cornerRadius(24)).padding(.horizontal,-20)
+            .background(base.cornerRadius(24).background(base.padding(.top,26))).padding(.horizontal,-20)
     }
     func setChip(_ i:Int) -> some View {
         let focus = i == (editing >= 0 ? editing : entries.count)
@@ -291,7 +305,7 @@ extension GymLog {
                     value = ""
                     go("Adjust")
                 } label: {
-                    title(shown,63).frame(maxWidth:.infinity,minHeight:80)
+                    title(shown,63).frame(maxWidth:.infinity,minHeight:80).minimumScaleFactor(0.25)
                 }.accessibilityLabel("Enter "+label+" "+shown)
                 adjust(weight,1)
             }

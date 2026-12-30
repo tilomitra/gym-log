@@ -12,7 +12,7 @@ extension GymLog {
     }
 
     func recovery(_ height: CGFloat) -> some View {
-        let next = restTarget ?? active.nextPosition
+        let next = active.restTarget ?? active.nextPosition
         let previous = max(book.best(id) ?? 0,entries.dropLast().map { $0.pounds }.max() ?? 0)
         let record = (entries.last?.pounds ?? 0) > previous && book.best(id) != nil
         return VStack(spacing:18) {
@@ -49,7 +49,10 @@ extension GymLog {
                         }
                     }.frame(width:diameter,height:diameter)
                 }.disabled(seconds == 0)
-                .accessibilityLabel((active.pausedRest == nil ? "Pause rest " : "Resume rest ") + clock(seconds))
+                .accessibilityLabel(seconds == 0 ? "Rest complete" : (active.pausedRest == nil ? "Pause rest " : "Resume rest ") + clock(seconds))
+                #if os(iOS)
+                .sensoryFeedback(.success,trigger:seconds == 0) { _, ready in ready }
+                #endif
             }
             HStack(spacing:28) {
                 ForEach([-15,15],id:\.self) { delta in
