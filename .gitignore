@@ -2,3 +2,12 @@
 xcuserdata/
 DerivedData/
 *.xcuserstate
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.xcarchive/
+*.ipa
+*.keychain-db
+*.pem
+__pycache__/
