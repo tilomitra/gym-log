@@ -19,6 +19,6 @@ Open `GymLog.xcodeproj` in Xcode 26 or later. Choose the GymLog scheme and an iP
 
 ## Development
 
-Run `bash scripts/check-release.sh` on macOS for model tests and an unsigned Release archive. GitHub Actions runs the same check. No third-party runtime dependencies are required. The native app uses AVFoundation and a bundled Anton font. The WebAssembly preview uses the same Swift sources with simplified vector artwork, system fonts and projected poses in place of native video. Preview data is temporary.
+Run `bash scripts/check-release.sh` on macOS for model tests and an unsigned Release archive. GitHub Actions runs the same check. After [one-time setup](TESTFLIGHT.md), each successful push to main also uploads a signed build to TestFlight. No third-party runtime dependencies are required. The native app uses AVFoundation and a bundled Anton font. The WebAssembly preview uses the same Swift sources with simplified vector artwork, system fonts and projected poses in place of native video. Preview data is temporary.
 
 The original design boards are references with sample data. The iPhone app starts empty. The Blender scenes and render tools under `design/` are optional for development.

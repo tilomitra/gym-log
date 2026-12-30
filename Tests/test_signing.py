@@ -2,6 +2,8 @@ import datetime
 import importlib.util
 from pathlib import Path
 import sys
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -44,6 +46,40 @@ class SigningTests(unittest.TestCase):
                         {"get-task-allow": True}, {"beta-reports-active": False}]:
             with self.assertRaises(ValueError):
                 signing.validate(dict(self.profile, Entitlements=dict(self.profile["Entitlements"], **changes)))
+
+    def test_setup_and_dispatch_order(self):
+        responses = ["true", "", "", '{"deployment_branch_policy":{"custom_branch_policies":true}}',
+                     '{"total_count":0}', "",
+                     '{"total_count":1,"branch_policies":[{"name":"main","type":"branch"}]}']
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("demo.mobileprovision", "demo.p12", "AuthKey_A123456789.p8")]
+            for path in paths:
+                path.write_text("BEGIN PRIVATE KEY (test placeholder)")
+            with patch("builtins.print"), patch.object(setup.sys, "platform", "darwin"), patch.object(setup.shutil, "which", return_value="gh"), \
+                    patch.object(setup, "read_profile", return_value=(self.team, self.uuid, self.app)), \
+                    patch.object(setup.getpass, "getpass", return_value="test password"), \
+                    patch("builtins.input", side_effect=[*map(str, paths), self.uuid]), \
+                    patch.object(setup, "gh", side_effect=responses + [""] * 9) as cli:
+                setup.main()
+        calls = cli.call_args_list
+        self.assertIn("name=main", calls[5].args)
+        self.assertEqual(calls[7].args[-1], "false")
+        for call in calls[8:14]:
+            self.assertEqual(call.args[:2], ("secret", "set"))
+            self.assertEqual(call.args[3:5], ("--env", "testflight"))
+            self.assertTrue(call.kwargs["data"])
+            self.assertNotIn("test password", call.args)
+        self.assertEqual(calls[-2].args[-1], "true")
+        self.assertEqual(calls[-1].args[:3], ("workflow", "run", "ios.yml"))
+
+    def test_upload_requires_main_and_all_secrets(self):
+        for ref in ("refs/pull/7/merge", "refs/heads/main"):
+            result = subprocess.run(["/bin/bash", str(scripts / "upload-testflight.sh")],
+                                    env={"GITHUB_REF": ref, "GITHUB_ACTIONS": "true"},
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            if ref == "refs/heads/main":
+                self.assertIn("Missing testflight environment secret", result.stdout)
 
     def test_reject_unrestricted_environment(self):
         with patch.object(setup, "gh", side_effect=["testflight", "{}"]):
