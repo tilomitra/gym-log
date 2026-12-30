@@ -3,6 +3,7 @@ import Foundation
 #if os(iOS)
 import UIKit
 import AVFoundation
+import CoreImage.CIFilterBuiltins
 
 // These are standalone bundle PNGs. Resolve them before the first SwiftUI frame.
 func artwork(_ name: String) -> Image {
@@ -26,9 +27,36 @@ final class LoopView: UIView {
             video.videoGravity = .resizeAspect
             video.player = player
             player.isMuted = true
-            looper = AVPlayerLooper(player:player,templateItem:AVPlayerItem(url:url))
+            load(AVURLAsset(url:url),light:id.hasSuffix("Light"))
         }
         if paused { player.pause() } else { player.play() }
+    }
+    // The loops are encoded on a gray backdrop. Shift it to the app's background so no box shows.
+    // This works on encoded values, so it must skip Core Image's linear working space.
+    private static let context = CIContext(options:[.workingColorSpace:NSNull()])
+    private func load(_ video: AVURLAsset, light: Bool) {
+        let name = asset
+        let context = Self.context
+        Task { @MainActor [weak self] in
+            let composition = try? await AVVideoComposition.videoComposition(with:video) { request in
+                let filter = CIFilter.colorMatrix()
+                filter.inputImage = request.sourceImage
+                if light {
+                    // 0xF0F1F3 to white, with a small margin for compression noise.
+                    filter.rVector = CIVector(x:1.075,y:0,z:0,w:0)
+                    filter.gVector = CIVector(x:0,y:1.07,z:0,w:0)
+                    filter.bVector = CIVector(x:0,y:0,z:1.062,w:0)
+                } else {
+                    // 0x23252B to 0x0F0F0F.
+                    filter.biasVector = CIVector(x:-0.0784,y:-0.0863,z:-0.1098,w:0)
+                }
+                request.finish(with:(filter.outputImage ?? request.sourceImage).cropped(to:request.sourceImage.extent),context:context)
+            }
+            guard let self, self.asset == name else { return }
+            let item = AVPlayerItem(asset:video)
+            item.videoComposition = composition
+            self.looper = AVPlayerLooper(player:self.player,templateItem:item)
+        }
     }
 }
 
@@ -44,37 +72,6 @@ struct Motion: UIViewRepresentable {
     static func dismantleUIView(_ uiView: LoopView, coordinator: ()) { uiView.player.pause() }
 }
 #endif
-
-struct Cover: View {
-    let plate: Bool
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black
-                #if os(iOS)
-                artwork(plate ? "plate" : "cover").scaledToFill()
-                    .frame(width:geometry.size.width,height:geometry.size.height).clipped().offset(y:-15)
-                #else
-                HStack(spacing:0) {
-                    weight(plate ? "45" : "25")
-                    weight("30")
-                }.rotationEffect(.degrees(20)).offset(x:geometry.size.width*0.22,y:-25)
-                #endif
-                LinearGradient(gradient:Gradient(colors:[Color.black.opacity(0.82),Color.black.opacity(0.43),Color.clear]),startPoint:.leading,endPoint:.trailing)
-                LinearGradient(gradient:Gradient(colors:[Color.clear,Color.black.opacity(0.65)]),startPoint:.center,endPoint:.bottom)
-            }.frame(width:geometry.size.width,height:geometry.size.height).clipped()
-        }
-    }
-    func weight(_ label:String) -> some View {
-        ZStack {
-            Capsule().fill(LinearGradient(gradient:Gradient(colors:[.gray,.white,.gray]),startPoint:.leading,endPoint:.trailing)).frame(width:34,height:100).offset(x:55,y:-85).rotationEffect(.degrees(15))
-            Circle().fill(LinearGradient(gradient:Gradient(colors:[Color.red,Color.gray,Color(white:0.16),Color.black]),startPoint:.topLeading,endPoint:.bottomTrailing)).frame(width:127,height:127).offset(x:18,y:-21)
-            Circle().fill(Color(white:0.12)).frame(width:124,height:124)
-            Circle().stroke(Color(white:0.25),lineWidth:2).frame(width:101,height:101)
-            Text(label).font(.system(size:38,weight:.black)).foregroundColor(.gray)
-        }.frame(width:130,height:150)
-    }
-}
 
 struct Still: View {
     let id: String

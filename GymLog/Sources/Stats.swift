@@ -11,64 +11,58 @@ extension GymLog {
         return book.history.filter { (weeks == 0 || $0.started >= cutoff) && (metric == 1 || $0.best(selected) != nil) }
     }
     @ViewBuilder var progress: some View {
-        HStack {
-            title("Progress",44)
-            Spacer()
-            circle("calendar","History") { go("History") }
-        }
+        #if !os(iOS)
+        text("Progress",30,.medium)
+        #endif
         segment(["Strength","Volume","Muscles"],metric) { metric = $0 }
         if metric == 2 { muscleReport }
         else {
             chart(points())
-            rule
             if metric == 0 { personalBests }
-            else {
-                text("Volume by workout",21,.bold)
-                text("Weight × reps, summed across all sets. Dumbbells use the weight of one dumbbell.",14,.medium,muted)
-                ForEach(Array(book.history.indices.reversed().filter { i in
-                    let start = Calendar.current.date(byAdding:.day,value: -7*weeks,to:date) ?? date
-                    return weeks == 0 || book.history[i].started >= start
-                }),id:\.self) { i in
-                    Button { sessionIndex = i; go("Details") } label: {
-                        HStack {
-                            text(stamp(book.history[i].started),14,.medium,muted)
-                            text(book.history[i].name,15,.bold)
-                            Spacer()
-                            text(whole(book.history[i].volume * book.scale) + " " + book.unit,15,.bold)
-                            symbol("chevron.right",muted,14)
-                        }.frame(minHeight:44)
-                    }
+            else { volumeList }
+        }
+    }
+    @ViewBuilder var volumeList: some View {
+        VStack(alignment:.leading,spacing:4) {
+            text("By workout",17,.medium)
+            text("Weight × reps, summed across all sets. Dumbbells use the weight of one dumbbell.",15,.regular,muted)
+            ForEach(Array(book.history.indices.reversed().filter { i in
+                let start = Calendar.current.date(byAdding:.day,value: -7*weeks,to:date) ?? date
+                return weeks == 0 || book.history[i].started >= start
+            }),id:\.self) { i in
+                Button { sessionIndex = i; go("Details") } label: {
+                    HStack {
+                        VStack(alignment:.leading,spacing:2) {
+                            text(book.history[i].name,17)
+                            text(stamp(book.history[i].started),15,.regular,muted)
+                        }
+                        Spacer()
+                        text(whole(book.history[i].volume * book.scale) + " " + book.unit,17,.regular,muted)
+                    }.frame(minHeight:64).contentShape(Rectangle())
                 }
             }
         }
     }
     @ViewBuilder var personalBests: some View {
-        HStack {
-            text("Personal bests",21,.bold)
-            Spacer()
-            if records.count > 3 {
-                Button { allBests.toggle() } label: {
-                    text(allBests ? "Show less" : "See all",14,.semibold,muted).frame(height:44)
-                }
+        let fresh = book.freshRecords
+        VStack(alignment:.leading,spacing:4) {
+            text("Personal bests",17,.medium)
+            if records.isEmpty {
+                text("Finish a workout to see your heaviest sets here.",15,.regular,muted)
             }
-        }
-        if records.isEmpty {
-            text("Finish a workout to see your heaviest sets here.",15,.medium,muted)
-            primary("Go to training") { go("Train") }
-        }
-        ForEach(Array(records.prefix(allBests ? records.count : 3)),id:\.id) { item in
-            if let result = book.record(item.id) {
-                Button { selected = item.id; range = 3 } label: {
-                    HStack(spacing:12) {
-                        if item.id == selected { medal.frame(width:48,height:48) }
-                        else { equipmentIcon(item).frame(width:48,height:48).background(photo).cornerRadius(11) }
-                        VStack(alignment:.leading,spacing:4) {
-                            text(item.name,16,.bold)
-                            text(stamp(result.0.started) + "  ·  \(result.1.reps) reps",13,.medium,muted)
-                        }
-                        Spacer()
-                        text(book.weight(result.1.pounds),16,.bold)
-                    }.contentShape(Rectangle())
+            ForEach(records,id:\.id) { item in
+                if let result = book.record(item.id) {
+                    Button { withAnimation(spring) { selected = item.id; range = 3 } } label: {
+                        HStack(spacing:16) {
+                            equipmentIcon(item).frame(width:56,height:56)
+                            VStack(alignment:.leading,spacing:2) {
+                                text(item.name,17)
+                                text(stamp(result.0.started) + " · \(result.1.reps) reps",15,.regular,muted)
+                            }
+                            Spacer()
+                            text(book.weight(result.1.pounds),17,.regular,fresh.contains(item.id) ? red : muted)
+                        }.frame(minHeight:68).contentShape(Rectangle())
+                    }.accessibilityLabel(item.name + ", " + book.weight(result.1.pounds) + (fresh.contains(item.id) ? ", new record" : ""))
                 }
             }
         }
@@ -76,79 +70,101 @@ extension GymLog {
     func axisLabel(_ pounds: Double) -> String {
         metric == 1 ? whole(pounds * book.scale) : book.show(pounds)
     }
+    var rangeNames: [String] { ["4 weeks","8 weeks","12 weeks","All time"] }
+    @ViewBuilder var rangeMenu: some View {
+        #if os(iOS)
+        Menu {
+            Picker("Period",selection:Binding(get:{ range },set:{ i in withAnimation(spring) { range = i } })) {
+                ForEach(rangeNames.indices,id:\.self) { Text(rangeNames[$0]).tag($0) }
+            }
+        } label: {
+            HStack(spacing:5) { text(rangeNames[range]); symbol("chevron.up.chevron.down",muted,11) }.frame(minHeight:44).contentShape(Rectangle())
+        }.accessibilityLabel("Period, " + rangeNames[range])
+        #else
+        Button { range = (range+1)%4 } label: { text(rangeNames[range]).frame(minHeight:44) }
+        #endif
+    }
     func chart(_ sessions:[Workout]) -> some View {
         let volume = metric == 1
         let values = sessions.map { volume ? $0.volume : ($0.best(selected) ?? 0) }
         let delta = (values.last ?? 0) - (values.first ?? 0)
         let total = volume ? values.reduce(0,+) : values.max() ?? 0
-        return VStack(alignment:.leading,spacing:12) {
+        return VStack(alignment:.leading,spacing:6) {
             HStack {
-                if volume { text("All exercises",18,.bold) }
+                if volume { text("Total volume",15,.regular,muted) }
                 else {
                     Button { choose(false) } label: {
-                        HStack {
-                            text(book.lift(selected).name,18,.bold).lineLimit(1)
-                            symbol("chevron.down",ink,14)
-                        }.frame(minHeight:44)
-                    }
+                        HStack(spacing:5) {
+                            text(book.lift(selected).name + ", max weight",15,.regular,muted).lineLimit(1)
+                            symbol("chevron.down",muted,11)
+                        }.frame(minHeight:44).contentShape(Rectangle())
+                    }.accessibilityHint("Chooses another exercise")
                 }
                 Spacer()
-                text(volume ? "Total volume" : "Max weight",14,.medium,muted)
-            }
-            HStack(alignment:.lastTextBaseline,spacing:7) {
-                title(values.isEmpty ? "—" : axisLabel(total),67)
-                text(book.unit,21,.bold,muted)
+                rangeMenu
+            }.frame(minHeight:44)
+            HStack(alignment:.lastTextBaseline,spacing:6) {
+                figure(values.isEmpty ? "–" : axisLabel(total),56)
+                text(book.unit,17,.regular,muted)
                 Spacer()
                 if values.count > 1 {
-                    VStack(alignment:.trailing,spacing:4) {
-                        text((delta < 0 ? "−" : "+") + axisLabel(abs(delta)) + " " + book.unit,17,.bold,delta < 0 ? red : positive)
-                        text("First to latest",12,.medium,muted)
-                    }
+                    text((delta < 0 ? "−" : "+") + axisLabel(abs(delta)) + " " + book.unit + " since " + stamp(sessions[0].started))
                 }
             }
             if values.isEmpty {
-                text("No sets in this period",15,.medium,muted).frame(maxWidth:.infinity,minHeight:114)
+                text("No sets in this period",15,.regular,muted).frame(maxWidth:.infinity,minHeight:150)
             } else {
-                graph(values)
+                graph(values,record:!volume && book.freshRecords.contains(selected))
                 HStack {
-                    text(stamp(sessions[0].started),12,.medium,muted)
+                    text(stamp(sessions[0].started),13,.regular,muted)
                     Spacer()
-                    if sessions.count > 1 { text(stamp(sessions[sessions.count-1].started),12,.medium,muted) }
-                }
-            }
-            HStack(spacing:3) {
-                ForEach(0..<4,id:\.self) { i in
-                    Button { range = i } label: {
-                        text(["4 weeks","8 weeks","12 weeks","All"][i],14,.semibold,range == i ? base : muted)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth:.infinity,minHeight:44).background(range == i ? ink : Color.clear).clipShape(Capsule())
-                    }
+                    if sessions.count > 1 { text(stamp(sessions[sessions.count-1].started),13,.regular,muted) }
                 }
             }
         }
+    }
+    func graph(_ values:[Double], record: Bool) -> some View {
+        let low = values.min() ?? 0
+        let span = max(1,(values.max() ?? 0)-low)
+        return GeometryReader { g in
+            let points = values.indices.map { i in
+                CGPoint(x:8+(g.size.width-16)*(values.count == 1 ? 0.5 : CGFloat(i)/CGFloat(values.count-1)),
+                        y:10+(g.size.height-20)*CGFloat(values.count == 1 ? 0.5 : 1-(values[i]-low)/span))
+            }
+            Path { path in
+                guard let first = points.first else { return }
+                path.move(to:first)
+                for point in points.dropFirst() { path.addLine(to:point) }
+            }.stroke(ink,style:StrokeStyle(lineWidth:2.5,lineCap:.round,lineJoin:.round))
+            if let last = points.last {
+                Circle().fill(record ? red : ink).frame(width:12,height:12)
+                    .background(Circle().fill(base).frame(width:18,height:18)).position(last)
+            }
+        }.frame(height:150)
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel("Trend over \(values.count) workouts, from " + axisLabel(values.first ?? 0) + " to " + axisLabel(values.last ?? 0) + " " + book.unit)
     }
     @ViewBuilder var muscleReport: some View {
         let counts = book.coverage(date)
         let peak = max(1,counts.filter { $0.key != "Other" }.values.max() ?? 1)
         HStack {
-            text("Muscle coverage",21,.bold)
+            text("Muscle coverage",17,.medium)
             Spacer()
-            text("This week",14,.medium,muted)
+            text("This week",15,.regular,muted)
         }
-        MuscleMap(counts:counts,rest:muted.opacity(0.55),active:red,edge:base)
+        MuscleMap(counts:counts,rest:edge,active:ink,edge:base)
         HStack {
             Spacer()
-            Circle().fill(red.opacity(0.4)).frame(width:10,height:10)
-            text("Fewer sets",13,.medium,muted)
-            Circle().fill(red).frame(width:10,height:10).padding(.leading,20)
-            text("More sets",13,.medium,muted)
+            Circle().fill(ink.opacity(0.33)).frame(width:10,height:10)
+            text("Fewer sets",13,.regular,muted)
+            Circle().fill(ink).frame(width:10,height:10).padding(.leading,20)
+            text("More sets",13,.regular,muted)
             Spacer()
         }
-        rule
         HStack {
-            text("Working sets",19,.bold)
+            text("Working sets",17,.medium)
             Spacer()
-            text("\(counts.values.reduce(0,+)) total",14,.medium,muted)
+            text("\(counts.values.reduce(0,+)) total",15,.regular,muted)
         }
         ForEach(0..<3,id:\.self) { row in
             HStack(spacing:24) {
@@ -157,135 +173,70 @@ extension GymLog {
                     let amount = counts[key] ?? 0
                     VStack(spacing:7) {
                         HStack {
-                            text(key,14,.semibold)
+                            text(key,15,.regular)
                             Spacer()
-                            text(String(amount),14,.bold)
+                            text(String(amount),15,.regular)
                         }
                         GeometryReader { g in
-                            Capsule().fill(control)
-                            Capsule().fill(red).frame(width:g.size.width*CGFloat(amount)/CGFloat(peak))
+                            Capsule().fill(edge)
+                            Capsule().fill(ink).frame(width:g.size.width*CGFloat(amount)/CGFloat(peak))
                         }.frame(height:5)
                     }
                 }
             }
         }
-        if let count = counts["Other"], count > 0 { text("Custom exercises · " + setCount(count),14,.semibold) }
-        text("Each set counts toward its main muscle group. Custom sets are excluded from the map.",13,.medium,muted)
-    }
-    func graph(_ values:[Double]) -> some View {
-        let volume = metric == 1
-        let low = volume ? 0 : max(0,(values.min() ?? 0)-5)
-        let high = (values.max() ?? 0)+5
-        let ticks = (0...3).map { high - (high-low)*Double($0)/3 }
-        return HStack(spacing:8) {
-            GeometryReader { g in
-                let h = g.size.height-12
-                let inset = volume ? min(14,g.size.width/CGFloat(values.count)/2) : 10
-                let w = max(0,g.size.width-2*inset)
-                let points = values.indices.map { i in
-                    CGPoint(x:inset+w*(values.count == 1 ? 0.5 : CGFloat(i)/CGFloat(values.count-1)),y:6+h*CGFloat((high-values[i])/(high-low)))
-                }
-                ZStack {
-                    Path { grid in
-                        for i in ticks.indices {
-                            let y = 6+h*CGFloat(i)/3
-                            grid.move(to:CGPoint(x:0,y:y))
-                            grid.addLine(to:CGPoint(x:g.size.width,y:y))
-                        }
-                    }.stroke(edge,style:StrokeStyle(lineWidth:1,dash:[2,4]))
-                    if volume {
-                        let width = min(24,g.size.width/CGFloat(points.count)*0.7)
-                        ForEach(points.indices,id:\.self) { i in
-                            let height = max(1,h+6-points[i].y)
-                            RoundedRectangle(cornerRadius:min(6,width/4))
-                                .fill(i == points.count-1 ? red : muted.opacity(0.7))
-                                .frame(width:width,height:height)
-                                .position(x:points[i].x,y:h+6-height/2)
-                        }
-                    } else if let first = points.first, let last = points.last {
-                        let line = Path { path in
-                            path.move(to:first)
-                            for (a,b) in zip(points,points.dropFirst()) {
-                                let dx = (b.x-a.x)*0.42
-                                path.addCurve(to:b,control1:CGPoint(x:a.x+dx,y:a.y),control2:CGPoint(x:b.x-dx,y:b.y))
-                            }
-                        }
-                        Path { fill in
-                            fill.addPath(line)
-                            fill.addLine(to:CGPoint(x:last.x,y:h+6))
-                            fill.addLine(to:CGPoint(x:first.x,y:h+6))
-                            fill.closeSubpath()
-                        }.fill(LinearGradient(gradient:Gradient(colors:[red.opacity(0.32),red.opacity(0.01)]),startPoint:.top,endPoint:.bottom))
-                        line.stroke(red,lineWidth:3)
-                        if points.count < 25 {
-                            ForEach(points.indices.dropLast(),id:\.self) { i in
-                                Circle().fill(base).frame(width:6,height:6).overlay(Circle().stroke(red,lineWidth:2)).position(points[i])
-                            }
-                        }
-                        Circle().fill(red.opacity(0.18)).frame(width:22,height:22)
-                            .overlay(Circle().fill(Color.white).frame(width:9,height:9).overlay(Circle().stroke(red,lineWidth:3))).position(last)
-                    }
-                }
-            }
-            VStack(alignment:.trailing,spacing:0) {
-                ForEach(ticks.indices,id:\.self) { i in
-                    if i > 0 { Spacer() }
-                    text(axisLabel(ticks[i]),11,.medium,muted)
-                }
-            }
-        }.frame(height:153)
+        if let count = counts["Other"], count > 0 { text("Custom exercises · " + setCount(count),15,.regular) }
+        text("Each set counts toward its main muscle group. Custom sets are excluded from the map.",13,.regular,muted)
     }
     @ViewBuilder var history: some View {
-        title("History")
+        #if !os(iOS)
+        text("History",30,.medium)
+        #endif
         if book.history.isEmpty {
-            text("Your finished workouts will appear here.",16,.medium,muted)
+            text("Your finished workouts will appear here.",17,.regular,muted)
             primary("Go to training") { go("Train") }
         }
-        ForEach(Array(book.history.indices.reversed()),id:\.self) { i in
-            let session = book.history[i]
-            Button { sessionIndex = i; go("Details") } label: {
-                HStack {
-                    VStack(alignment:.leading,spacing:7) {
-                        caption(stamp(session.started,year:true))
-                        text(session.name,19,.bold)
-                        text(summary(session),14,.medium,muted)
-                    }
-                    Spacer()
-                    symbol("chevron.right",muted,15)
-                }.padding(17).frame(maxWidth:.infinity,alignment:.leading).background(surface).cornerRadius(15)
+        VStack(spacing:0) {
+            ForEach(Array(book.history.indices.reversed()),id:\.self) { i in
+                let session = book.history[i]
+                Button { sessionIndex = i; go("Details") } label: {
+                    HStack {
+                        VStack(alignment:.leading,spacing:3) {
+                            text(session.name,17)
+                            text(summary(session),15,.regular,muted)
+                        }
+                        Spacer()
+                        text(stamp(session.started),15,.regular,muted)
+                    }.frame(maxWidth:.infinity,minHeight:76,alignment:.leading).contentShape(Rectangle())
+                }
             }
         }
     }
     func summary(_ session:Workout) -> String {
-        let count = session.sets.values.filter { !$0.isEmpty }.count
-        return clock(session.duration) + "  ·  " + String(count) + (count == 1 ? " exercise" : " exercises") + "  ·  " + String(session.count) + (session.count == 1 ? " set" : " sets")
+        let minutes = session.duration/60
+        return (minutes < 1 ? "Under 1 min" : String(minutes) + " min") + " · " + setCount(session.count)
     }
     @ViewBuilder var details: some View {
         header("Workout details") { go("History") }
         if book.history.indices.contains(sessionIndex) {
             let session = book.history[sessionIndex]
-            if sessionIndex == savedIndex {
-                HStack { symbol("checkmark.circle.fill",red); text("Workout saved",17,.bold) }
+            let wins = book.improvements(sessionIndex)
+            VStack(alignment:.leading,spacing:4) {
+                text(session.name,28,.medium)
+                text(stamp(session.started,year:true) + " · " + summary(session),15,.regular,muted)
             }
-            title(session.name)
-            text(stamp(session.started,year:true),16,.bold)
-            text(summary(session),14,.medium,muted)
-            ForEach(session.lifts,id:\.self) { key in
-                if !session.entries(key).isEmpty {
-                    VStack(alignment:.leading,spacing:12) {
+            ForEach(session.lifts.filter { !session.entries($0).isEmpty },id:\.self) { key in
+                VStack(alignment:.leading,spacing:10) {
+                    text(book.lift(key).name,17,.medium)
+                    ForEach(session.entries(key).indices,id:\.self) { i in
+                        let entry = session.entries(key)[i]
+                        let record = wins.contains(key) && session.entries(key).firstIndex { $0.pounds == session.best(key) } == i
                         HStack {
-                            text(book.lift(key).name,17,.bold)
+                            text("Set \(i+1)",16,.regular,muted)
                             Spacer()
-                            text(book.weight(session.best(key) ?? 0),16,.bold)
-                        }
-                        ForEach(session.entries(key).indices,id:\.self) { i in
-                            HStack {
-                                text("Set \(i+1)",14,.medium,muted)
-                                Spacer()
-                                text(book.label(session.entries(key)[i]),15,.semibold)
-                            }
-                        }
-                    }.padding(16).background(surface).cornerRadius(16)
+                            text(book.label(entry),16,.regular,record ? red : ink)
+                        }.accessibilityElement(children:.combine)
+                    }
                 }
             }
             primary("View progress") {
@@ -293,144 +244,160 @@ extension GymLog {
                 selected = session.lifts.first { !session.entries($0).isEmpty } ?? selected
                 go("Progress")
             }
-            Button { go("Delete") } label: { text("Delete workout",15,.semibold,red).frame(maxWidth:.infinity,minHeight:44) }
+            #if os(iOS)
+            quiet("Delete workout",red) { go("Delete") }
+                .confirmationDialog("Delete this workout?",isPresented:Binding(get:{ page == "Delete" },set:{ if !$0 && page == "Delete" { page = root } }),titleVisibility:.visible) {
+                    Button("Delete workout",role:.destructive) { deleteSession() }
+                } message: { Text("This removes the session and its sets from history and progress.") }
+            #else
+            quiet("Delete workout",red) { go("Delete") }
+            #endif
         }
     }
+    func deleteSession() {
+        if book.history.indices.contains(sessionIndex) { book.history.remove(at:sessionIndex) }
+        savedIndex = -1
+        go(tab)
+    }
+    func discard() {
+        book.active = nil
+        go("Train")
+    }
+    func saveWorkout() {
+        var session = active
+        guard session.count > 0 else { return }
+        session.ended = Date()
+        session.startRest(0,at:Date())
+        book.history.append(session)
+        sessionIndex = book.history.count-1
+        savedIndex = sessionIndex
+        go("Summary")
+        book.active = nil
+    }
     @ViewBuilder var confirmation: some View {
-        let delete = page == "Delete"
-        let finish = page == "Finish"
-        header(page + " workout?") { go(delete ? "Details" : finishBack) }
-        if finish {
-            title(active.name)
-            text(summary(active),16,.medium,muted)
-            if active.count == 0 {
-                text("Log at least one set before saving.",17,.semibold)
-                primary("Back to workout") { go("Workout") }
-            } else {
-                text("Only logged sets will be saved.",16,.medium,muted)
-                primary("Save workout","checkmark") {
-                    var session = active
-                    guard session.count > 0 else { return }
-                    session.ended = Date()
-                    session.startRest(0,at:Date())
-                    book.history.append(session)
-                    book.active = nil
-                    sessionIndex = book.history.count-1
-                    savedIndex = sessionIndex
-                    expanded = false
-                    go("Summary")
-                }
-            }
-            Button { go("Discard") } label: { text("Discard workout",16,.semibold,red).frame(maxWidth:.infinity,minHeight:48) }
-        } else {
-            text(delete ? "Remove this session and its sets from history and progress?" : "All sets from this workout will be lost.",17,.medium)
-            primary(delete ? "Delete workout" : "Discard workout","trash") {
-                if delete {
-                    if book.history.indices.contains(sessionIndex) { book.history.remove(at:sessionIndex) }
-                    savedIndex = -1
-                    go("History")
-                } else {
-                    book.active = nil
-                    go("Train")
-                }
-            }
-            Button { go(delete ? "Details" : finishBack) } label: { text("Cancel",16,.semibold).frame(maxWidth:.infinity,minHeight:46) }
+        #if os(iOS)
+        finishContent
+            .confirmationDialog("Discard this workout?",isPresented:Binding(get:{ page == "Discard" },set:{ if !$0 && page == "Discard" { page = "Finish" } }),titleVisibility:.visible) {
+                Button("Discard workout",role:.destructive) { discard() }
+            } message: { Text("All sets from this workout will be lost.") }
+        #else
+        header(page + " workout?") { go(page == "Delete" ? "Details" : finishBack) }
+        if page == "Finish" { finishContent }
+        else {
+            text(page == "Delete" ? "Remove this session and its sets from history and progress?" : "All sets from this workout will be lost.",17)
+            primary(page + " workout") { if page == "Delete" { deleteSession() } else { discard() } }
+        }
+        #endif
+    }
+    var finishContent: some View {
+        let wins = active.lifts.filter { key in
+            let rows = active.entries(key)
+            return rows.indices.contains { book.isRecord(key,$0,in:rows) }
+        }
+        return VStack(spacing:18) {
+            totals(active)
+            if wins.count == 1 { text("New max weight, " + book.lift(wins[0]).name.lowercased(),16,.medium,red) }
+            else if wins.count > 1 { text("\(wins.count) new max weights",16,.medium,red) }
+            text(active.count == 0 ? "Log at least one set before saving." : "Only logged sets will be saved.",15,.regular,muted)
+            if active.count > 0 { primary("Save workout") { saveWorkout() } }
+            else { primary("Keep training") { go(finishBack) } }
+            quiet("Discard workout",red) { go("Discard") }
+        }.frame(maxWidth:.infinity)
+    }
+    func totals(_ session: Workout) -> some View {
+        HStack(spacing:8) {
+            summaryItem(clock(session.duration),"Time")
+            summaryItem(String(session.count),"Sets")
+            summaryItem(whole(session.volume * book.scale),"Volume (\(book.unit))")
         }
     }
 }
 
 extension GymLog {
+    #if os(iOS)
+    @ViewBuilder var shareButton: some View {
+        if let session = book.history.last {
+            ShareLink(item:"\(session.name) · \(setCount(session.count)) · \(whole(session.volume * book.scale)) \(book.unit) of volume · \(clock(session.duration))")
+                .accessibilityLabel("Share workout")
+        }
+    }
+    #endif
     @ViewBuilder var celebration: some View {
         if let session = book.history.last {
-            let wins = book.improvements(book.history.count-1)
+            let wins = book.freshRecords
             let count = book.weeklyHistory(date).count
-            let volume = whole(session.volume * book.scale)
-            VStack(spacing:20) {
-                HStack {
-                    circle("xmark","Done") { go("Train") }
-                    Spacer()
-                    caption(session.name)
-                    Spacer()
-                    #if os(iOS)
-                    ShareLink(item:"\(session.name) · \(setCount(session.count)) · \(volume) \(book.unit) of volume · \(clock(session.duration))") {
-                        symbol("square.and.arrow.up").frame(width:44,height:44).background(surface).clipShape(Circle())
-                    }.accessibilityLabel("Share workout")
-                    #endif
+            VStack(spacing:24) {
+                #if os(iOS)
+                if wins.isEmpty { FinishMark(ink:ink,base:base) } else { RecordMedal() }
+                #else
+                circle("xmark","Done") { go("Train") }
+                #endif
+                VStack(spacing:6) {
+                    text("Workout complete",28,.medium)
+                    text("\(count) of \(book.goal) this week." + (count >= book.goal ? " Goal reached." : ""),16,.regular,muted)
                 }
-                ZStack {
-                    ForEach(0..<24,id:\.self) { index in
-                        let angle = Double(index)*2.4
-                        let radius = CGFloat(111+index%5*7)
-                        Rectangle().fill(index % 3 == 0 ? muted : red).frame(width:2,height:7)
-                            .rotationEffect(.degrees(Double(index*77)))
-                            .offset(x:CGFloat(cos(angle))*radius,y:CGFloat(sin(angle))*radius*0.71)
-                    }
-                    #if os(iOS)
-                    RecordMedal()
-                    #else
-                    medal.frame(width:204,height:204)
-                    #endif
-                }.frame(maxWidth:.infinity,minHeight:214)
-                title("Workout complete",43)
-                text("\(count) of \(book.goal) this week." + (count >= book.goal ? " Goal reached." : ""),17,.semibold,muted)
-                HStack(spacing:8) {
-                    summaryItem(clock(session.duration),"Duration")
-                    Rectangle().fill(edge).frame(width:1,height:46)
-                    summaryItem(String(session.count),"Sets")
-                    Rectangle().fill(edge).frame(width:1,height:46)
-                    summaryItem(volume,"Volume (\(book.unit))")
-                }.padding(.vertical,10)
-                ForEach(wins,id:\.self) { key in
-                    if let old = book.previousBest(key,before:book.history.count-1), let entry = session.topSet(key) {
-                        VStack(spacing:14) {
+                totals(session)
+                VStack(spacing:14) {
+                    ForEach(wins,id:\.self) { key in
+                        if let old = book.previousBest(key,before:book.history.count-1), let entry = session.topSet(key) {
                             HStack {
-                                symbol("trophy",red)
-                                text(book.lift(key).name + " record",16,.bold)
+                                VStack(alignment:.leading,spacing:2) {
+                                    text(book.lift(key).name,17)
+                                    text("Previous best " + book.weight(old),15,.regular,muted)
+                                }
                                 Spacer()
-                                text("+" + book.weight(entry.pounds-old),15,.bold,positive)
-                            }
-                            HStack {
-                                text(book.label(entry),19,.bold)
-                                Spacer()
-                                text("Previous best  " + book.weight(old),13,.medium,muted)
-                            }
-                        }.padding(18).background(surface).cornerRadius(18)
+                                text(book.label(entry),17,.medium,red)
+                            }.accessibilityElement(children:.combine)
+                        }
                     }
                 }
-                Button { go("Details") } label: {
-                    text("Review logged sets",15,.semibold,muted).frame(height:44)
+                VStack(spacing:4) {
+                    primary("Done") { go("Train") }
+                    HStack(spacing:0) {
+                        quiet("Review sets",muted) { tab = "History"; go("Details") }
+                        quiet("View progress",muted) {
+                            selected = wins.first ?? session.lifts.first { !session.entries($0).isEmpty } ?? selected
+                            metric = 0
+                            range = 1
+                            go("Progress")
+                        }
+                    }
                 }
-                primary("View progress") {
-                    selected = wins.first ?? session.lifts.first { !session.entries($0).isEmpty } ?? selected
-                    metric = 0
-                    range = 1
-                    go("Progress")
-                }
-                Button { go("Train") } label: { text("Done",16,.bold).frame(height:44) }
-            }.frame(maxWidth:.infinity)
+            }.padding(.top,24).padding(.bottom,12).frame(maxWidth:.infinity)
         }
     }
     func summaryItem(_ value:String, _ label:String) -> some View {
-        VStack(spacing:6) {
-            title(value,29)
-            text(label,13,.medium,muted)
-        }.frame(maxWidth:.infinity)
+        VStack(spacing:4) {
+            figure(value,26)
+            text(label,13,.regular,muted)
+        }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
     }
 }
 
 #if os(iOS)
+private struct FinishMark: View {
+    let ink: Color
+    let base: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+
+    var body: some View {
+        Image(systemName:"checkmark").font(.system(size:34)).foregroundStyle(base)
+            .frame(width:88,height:88).background(ink,in:.circle)
+            .scaleEffect(visible || reduceMotion ? 1 : 0.6)
+            .onAppear { withAnimation(.spring(duration:0.6,bounce:0.4)) { visible = true } }
+            .accessibilityHidden(true)
+    }
+}
 private struct RecordMedal: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
 
     var body: some View {
-        artwork("award").scaledToFit().frame(width:204,height:204)
-            .shadow(color:Color.red.opacity(0.20),radius:35)
+        artwork("award").scaledToFit().frame(width:172,height:172)
             .scaleEffect(visible || reduceMotion ? 1 : 0.7)
             .rotation3DEffect(.degrees(visible || reduceMotion ? 0 : -65),axis:(x:0,y:1,z:0))
-            .onAppear {
-                withAnimation(.spring(duration:0.65,bounce:0.28)) { visible = true }
-            }
+            .onAppear { withAnimation(.spring(duration:0.65,bounce:0.28)) { visible = true } }
             .accessibilityHidden(true)
     }
 }

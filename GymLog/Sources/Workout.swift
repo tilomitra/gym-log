@@ -14,7 +14,6 @@ extension GymLog {
         guard active.lifts.indices.contains(index) else { return }
         book.active?.position = index
         book.active?.startRest(0,at:Date())
-        showAllSets = false
         editing = -1
         resetDraft()
         go("Workout")
@@ -36,13 +35,8 @@ extension GymLog {
         book.active = current
         resetDraft()
         if newSet {
-            showAllSets = false
             if book.rest > 0 {
-                #if os(iOS)
-                withAnimation(reduceMotion ? nil : .easeOut(duration:0.45)) { go("Rest") }
-                #else
                 go("Rest")
-                #endif
             }
             else if let next = current.nextPosition, next != current.position { select(next) }
         }
@@ -88,27 +82,35 @@ extension GymLog {
             switchLift(active.lifts.count-1)
         }
     }
+    func addCustom() {
+        let clean = String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(50))
+        if clean.isEmpty { error = "Enter a name to add an exercise." }
+        else if let item = book.all.first(where:{ $0.name.lowercased() == clean.lowercased() }) { pick(item.id) }
+        else {
+            let key = "custom" + String(book.custom.count)
+            book.custom.append(Lift(key,clean,"Other"))
+            pick(key)
+        }
+    }
     @ViewBuilder var picker: some View {
         header(adding ? "Add exercise" : "Choose exercise") { go(back) }
-        TextField("Find an exercise",text:$search).padding(14).background(surface).cornerRadius(12)
-        if adding {
-            HStack {
-                TextField("Custom exercise name",text:$name)
-                circle("plus","Add custom exercise") {
-                    let clean = String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(50))
-                    if clean.isEmpty { error = "Enter a name to add an exercise." }
-                    else if let item = book.all.first(where:{ $0.name.lowercased() == clean.lowercased() }) { pick(item.id) }
-                    else {
-                        let key = "custom" + String(book.custom.count)
-                        book.custom.append(Lift(key,clean,"Other"))
-                        pick(key)
-                    }
-                }
+        #if !os(iOS)
+        TextField("Find an exercise",text:$search).padding(14).background(surface).cornerRadius(20)
+        #endif
+        VStack(spacing:4) {
+            ForEach(book.all.filter { $0.matches(search) },id:\.id) { item in
+                liftRow(item.id,item.equipment + " · " + item.muscle) { pick(item.id) }
             }
-            if !error.isEmpty { text(error,14,.medium,red) }
         }
-        ForEach(book.all.filter { $0.matches(search) },id:\.id) { item in
-            liftRow(item.id,item.muscle) { pick(item.id) }
+        if adding {
+            VStack(alignment:.leading,spacing:8) {
+                text("Not in the list?",15,.regular,muted)
+                HStack {
+                    TextField("Custom exercise name",text:$name).onSubmit { addCustom() }
+                    circle("plus","Add custom exercise",filled:true) { addCustom() }
+                }.padding(.leading,18).padding(6).background(surface).clipShape(Capsule())
+                if !error.isEmpty { text(error,14,.regular,red) }
+            }
         }
     }
     @ViewBuilder var guide: some View {
@@ -116,35 +118,39 @@ extension GymLog {
         header(item.name) { go(back) }
         if !item.cues.isEmpty {
             Button { paused.toggle() } label: {
-                ZStack(alignment:.bottomLeading) {
+                ZStack(alignment:.bottomTrailing) {
                     #if os(iOS)
                     Motion(id:item.id,paused:paused).aspectRatio(1,contentMode:.fit)
                         .background(Still(id:item.id))
                     #else
                     Motion(id:item.id,paused:paused).frame(width:278,height:278)
                     #endif
-                    HStack {
-                        symbol(paused ? "play.fill" : "pause.fill",.white,14)
-                        text(paused ? "Play" : "Pause",14,.semibold,.white)
-                    }.padding(12).background(Color.black).clipShape(Capsule()).padding(14)
-                }.background(photo).clipShape(RoundedRectangle(cornerRadius:20)).frame(maxWidth:.infinity)
-            }
-            text("How to do it",21,.bold)
-            ForEach(item.cues.indices,id:\.self) { i in
-                HStack(alignment:.top,spacing:13) {
-                    text(String(i+1),14,.bold).frame(width:30,height:30).background(surface).clipShape(Circle())
-                    text(item.cues[i],15,.medium).fixedSize(horizontal:false,vertical:true)
+                    #if os(iOS)
+                    symbol(paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
+                        .frame(width:44,height:44).glassEffect(.regular.interactive(),in:.circle)
+                    #else
+                    symbol(paused ? "play.fill" : "pause.fill").frame(width:44,height:44).background(surface).clipShape(Circle())
+                    #endif
+                }.frame(maxWidth:.infinity)
+            }.accessibilityLabel(paused ? "Play demonstration" : "Pause demonstration")
+            VStack(alignment:.leading,spacing:14) {
+                ForEach(item.cues.indices,id:\.self) { i in
+                    HStack(alignment:.firstTextBaseline,spacing:14) {
+                        text(String(i+1),16,.regular,muted)
+                        text(item.cues[i],16).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
+                    }
                 }
             }
         }
-        caption("My setup")
-        TextField("Seat, grip or other notes",text:$note).padding(14).background(surface).cornerRadius(12)
-            #if os(iOS)
-            .onChange(of:note) { _, updated in book.notes[guideID] = updated }
-            #else
-            .onChange(of:note) { updated in book.notes[guideID] = updated }
-            #endif
-        primary(back == "Rest" ? "Back to rest" : back == "Workout" ? "Back to workout" : "Back to training") { go(back) }
+        VStack(alignment:.leading,spacing:8) {
+            text("My setup",15,.regular,muted)
+            TextField("Seat, grip or other notes",text:$note).padding(16).background(surface).clipShape(Capsule())
+                #if os(iOS)
+                .onChange(of:note) { _, updated in book.notes[guideID] = updated }
+                #else
+                .onChange(of:note) { updated in book.notes[guideID] = updated }
+                #endif
+        }
     }
     func resume() {
         if active.resting { go("Rest") }
@@ -167,181 +173,153 @@ extension GymLog {
     }
     @ViewBuilder var workoutList: some View {
         header("Exercises") { go(planBack) }
-        ForEach(active.lifts.indices,id:\.self) { i in
-            liftRow(active.lifts[i],setCount(active.entries(active.lifts[i]).count)) { switchLift(i) }
+        VStack(spacing:4) {
+            ForEach(active.lifts.indices,id:\.self) { i in
+                liftRow(active.lifts[i],setCount(active.entries(active.lifts[i]).count)) { switchLift(i) }
+            }
         }
-        primary("Add exercise","plus") {
+        primary("Add exercise") {
             choose(true)
             choosingNext = planBack == "Rest"
-        }
-        Button { finishPrompt() } label: { text("Finish workout",16,.bold).frame(maxWidth:.infinity,minHeight:46) }
-    }
-    var workoutHeader: some View {
-        VStack(spacing:12) {
-            HStack(spacing:10) {
-                circle("chevron.down","Minimize workout") { go("Train") }
-                Button { exerciseList() } label: {
-                    text(active.name,16,.bold).lineLimit(1).minimumScaleFactor(0.7).frame(minHeight:44)
-                }
-                Spacer(minLength:0)
-                Circle().fill(accent).frame(width:7,height:7)
-                TimelineView(.periodic(from:active.started,by:1)) { context in
-                    text(clock(Int(context.date.timeIntervalSince(active.started))),14,.semibold,muted)
-                }
-                Spacer(minLength:0)
-                Button { finishPrompt() } label: {
-                    text("Finish",14,.bold).padding(.horizontal,17).frame(height:44).background(control).clipShape(Capsule())
-                }
-            }
-            HStack(spacing:4) {
-                ForEach(active.lifts.indices,id:\.self) { i in
-                    Capsule().fill(i == active.position ? red : active.entries(active.lifts[i]).isEmpty ? control : ink).frame(height:4)
-                }
-            }
         }
     }
     @ViewBuilder var demonstration: some View {
         #if os(iOS)
         if reduceMotion { Still(id:id) }
-        else { Motion(id:id,paused:false).background(Still(id:id)) }
+        else { Motion(id:id,paused:isModal(page)).background(Still(id:id)) }
         #else
         Motion(id:id,paused:false)
         #endif
     }
-    func logger(_ height: CGFloat) -> some View {
-        let size = min(270,max(112,height - 553))
-        return VStack(spacing:0) {
-            workoutHeader.padding(.bottom,16)
-            HStack {
-                title(lift.name,39)
+    // Everything fits on one screen. The demonstration takes whatever height is left over.
+    func logger(_ height: CGFloat, _ width: CGFloat) -> some View {
+        let size = max(120,min(width-40,height-412))
+        let setup = book.notes[id] ?? ""
+        return VStack(spacing:18) {
+            Button { showGuide(id) } label: {
+                Group {
+                    if lift.cues.isEmpty { symbol("dumbbell.fill",muted,60) }
+                    else { demonstration }
+                }.frame(width:size,height:size).frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
+            }.accessibilityLabel("Demonstration and setup for " + lift.name)
+            HStack(alignment:.center) {
+                VStack(alignment:.leading,spacing:3) {
+                    text(lift.name,28,.medium).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.6)
+                    priorLine
+                    if !setup.isEmpty { text(setup,15,.regular,muted).lineLimit(1) }
+                }
                 Spacer()
                 circle(swap,"Switch exercise") { exerciseList() }
             }
-            Button { showGuide(id) } label: {
-                VStack(alignment:.leading,spacing:0) {
-                    HStack(spacing:8) {
-                        symbol("slider.horizontal.3",muted,14)
-                        let setup = book.notes[id] ?? ""
-                        text(setup.isEmpty ? (lift.equipment == "Dumbbell" ? "Per hand" : "Add setup") : setup,14,.medium,muted).lineLimit(1)
-                        text("·  8–12 reps",14,.medium,muted)
-                    }.padding(.vertical,6)
-                    ZStack(alignment:.bottomTrailing) {
-                        if !lift.cues.isEmpty {
-                            demonstration.frame(width:size,height:size).frame(maxWidth:.infinity)
-                        } else {
-                            symbol("dumbbell.fill",muted,60).frame(maxWidth:.infinity,minHeight:size)
-                        }
-                        symbol("arrow.up.left.and.arrow.down.right",ink,17).frame(width:44,height:44)
-                            .background(control).clipShape(Circle()).padding(.bottom,9)
-                    }
-                }.contentShape(Rectangle())
-            }.accessibilityLabel("Exercise guide and setup for " + lift.name)
-            setPanel
-        }
-        .background(LinearGradient(gradient:Gradient(colors:[base,photo,photo]),startPoint:.top,endPoint:.center).padding(.horizontal,-20))
+            setBars(width-40)
+            VStack(spacing:8) {
+                counter(true)
+                counter(false)
+            }.padding(14).background(surface).clipShape(RoundedRectangle(cornerRadius:32,style:.continuous))
+            if editing >= 0 {
+                HStack(spacing:8) {
+                    quiet("Cancel") { withAnimation(spring) { resetDraft() } }
+                    quiet("Delete set",red) { withAnimation(spring) { removeSet() } }
+                }
+            }
+            primary(editing < 0 ? "Log set \(entries.count+1)" : "Save set \(editing+1)") { logSet() }
+        }.padding(.bottom,12).frame(minHeight:max(height,0))
     }
-    var setPanel: some View {
-        let start = showAllSets ? 0 : max(0,entries.count-2)
+    @ViewBuilder var priorLine: some View {
         let last = book.previous(id)
         let index = editing >= 0 ? editing : entries.count
-        let prior = last.indices.contains(index) ? last[index] : last.last
-        return VStack(spacing:14) {
-            if start > 0 || showAllSets {
-                Button { showAllSets.toggle() } label: { text(showAllSets ? "Show latest" : "Show earlier sets",14,.bold,muted).frame(minHeight:44) }
-            }
-            ForEach(Array(stride(from:start,to:max(3,entries.count+1),by:3)),id:\.self) { row in
-                HStack(spacing:8) {
-                    ForEach(row..<(row+3),id:\.self) { i in setChip(i) }
+        if let prior = last.indices.contains(index) ? last[index] : last.last {
+            HStack(spacing:8) {
+                text("Last time " + book.label(prior),15,.regular,muted)
+                if editing < 0 && prior != draft {
+                    Button { withAnimation(spring) { draft = prior } } label: {
+                        text("Match",15,.medium).padding(.vertical,10).contentShape(Rectangle())
+                    }.padding(.vertical,-10)
                 }
             }
-            HStack(spacing:6) {
-                counter(true)
-                Rectangle().fill(edge).frame(width:1,height:84)
-                counter(false)
-            }
-            if editing >= 0 {
-                HStack {
-                    Button { resetDraft() } label: { text("Cancel edit",15,.bold).frame(height:44) }
-                    Spacer()
-                    Button { removeSet() } label: { text("Delete set",15,.bold,red).frame(height:44) }
-                }
-            } else if let prior = prior {
-                HStack(spacing:10) {
-                    symbol("clock.arrow.circlepath",muted,15)
-                    text("Last time",14,.medium,muted)
-                    text(book.label(prior),14,.bold)
-                    Button { draft = prior } label: {
-                        text("Match",14,.bold).padding(.horizontal,16).frame(height:36).background(control).clipShape(Capsule()).frame(height:44).contentShape(Rectangle())
-                    }
-                }.frame(minHeight:44)
-            } else {
-                text(lift.weightHint,14,.medium,muted).frame(minHeight:44)
-            }
-            primary(editing < 0 ? "Log set \(entries.count+1)" : "Save set \(editing+1)","checkmark") { logSet() }
-            HStack {
-                symbol("timer",muted,14)
-                text("Auto rest · " + (book.rest == 0 ? "Off" : clock(book.rest)),13,.semibold,muted)
-            }
-        }.padding(.top,18).padding(.horizontal,20).padding(.bottom,8)
-            .background(base.cornerRadius(24).background(base.padding(.top,26))).padding(.horizontal,-20)
+        } else { text(lift.weightHint,15,.regular,muted) }
     }
-    func setChip(_ i:Int) -> some View {
+    func setBars(_ width: CGFloat) -> some View {
+        let count = max(3,entries.count+1)
+        let slot = max(74,(width-10*CGFloat(count-1))/CGFloat(count))
+        let bars = HStack(spacing:10) {
+            ForEach(0..<count,id:\.self) { i in setBar(i).frame(width:slot) }
+        }
+        return Group {
+            #if os(iOS)
+            ScrollView(.horizontal) { bars }.scrollIndicators(.hidden).defaultScrollAnchor(count > 4 ? .trailing : .leading)
+                .scrollBounceBehavior(.basedOnSize,axes:.horizontal).scrollClipDisabled()
+            #else
+            ScrollView(.horizontal,showsIndicators:false) { bars }
+            #endif
+        }
+    }
+    func setBar(_ i:Int) -> some View {
         let focus = i == (editing >= 0 ? editing : entries.count)
         let logged = entries.indices.contains(i)
-        let label = logged ? book.show(entries[i].pounds) + " × " + String(entries[i].reps) : focus ? "Current" : "—"
+        let record = book.isRecord(id,i,in:entries)
+        let color = record ? red : logged || focus ? ink : muted
         return Button {
-            if logged { editing = i; draft = entries[i] }
-            else { resetDraft() }
+            withAnimation(spring) {
+                if logged { editing = i; draft = entries[i] }
+                else { resetDraft() }
+            }
         } label: {
-            VStack(spacing:5) {
-                text((logged ? "✓  " : "") + "SET \(i+1)",11,.bold,focus ? red : muted).tracking(0.8)
-                text(label,15,.bold,focus ? red : ink).lineLimit(1).minimumScaleFactor(0.6)
-            }.frame(maxWidth:.infinity,minHeight:58).background(focus ? tint : surface).cornerRadius(14)
-                .overlay(RoundedRectangle(cornerRadius:14).stroke(focus ? red : Color.clear,lineWidth:1.4))
+            VStack(alignment:.leading,spacing:8) {
+                GeometryReader { g in
+                    ZStack(alignment:.leading) {
+                        Capsule().fill(edge)
+                        Capsule().fill(record ? red : ink).frame(width:g.size.width*(logged ? 1 : focus ? 0.14 : 0))
+                    }
+                }.frame(height:4)
+                text(logged ? book.show(entries[i].pounds) + " × " + String(entries[i].reps) : "Set \(i+1)",15,focus && logged ? .medium : .regular,color)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }.frame(minHeight:44,alignment:.center).contentShape(Rectangle())
         }.disabled(i > entries.count)
+            .accessibilityLabel("Set \(i+1)" + (logged ? ", " + book.label(entries[i]) + (record ? ", new max weight" : "") + ", edit" : focus ? ", current" : ""))
     }
     func counter(_ weight: Bool) -> some View {
         let label = weight ? "Weight" : "Reps"
         let shown = weight ? book.show(draft.pounds) : String(draft.reps)
-        return VStack(spacing:0) {
-            caption(weight ? "Weight (\(book.unit))" : label)
-            HStack(spacing:0) {
-                adjust(weight,-1)
-                Button {
-                    field = label
-                    value = ""
-                    go("Adjust")
-                } label: {
-                    title(shown,63).frame(maxWidth:.infinity,minHeight:80).minimumScaleFactor(0.25)
-                }.accessibilityLabel("Enter "+label+" "+shown)
-                adjust(weight,1)
-            }
-        }.frame(maxWidth:.infinity)
+        return HStack {
+            adjust(weight,-1)
+            Button {
+                field = label
+                value = ""
+                go("Adjust")
+            } label: {
+                HStack(alignment:.firstTextBaseline,spacing:7) {
+                    figure(shown,46)
+                    text(weight ? book.unit : draft.reps == 1 ? "rep" : "reps",16,.regular,muted)
+                }.frame(maxWidth:.infinity).frame(height:52).contentShape(Rectangle())
+            }.accessibilityLabel("Enter "+label.lowercased()+", "+shown)
+            adjust(weight,1)
+        }
     }
     func adjust(_ weight:Bool,_ sign:Int) -> some View {
-        Button {
-            if weight {
-                let increment = book.kg ? 2.5 : 5.0
-                draft.pounds = min(9999,max(0,draft.pounds*book.scale+Double(sign)*increment))/book.scale
-            } else { draft.reps = min(999,max(1,draft.reps+sign)) }
-        } label: {
-            symbol(sign < 0 ? "minus" : "plus",ink,17).frame(width:40,height:40).background(control).clipShape(Circle()).frame(width:44,height:44)
-        }.accessibilityLabel((sign < 0 ? "Decrease " : "Increase ") + (weight ? "weight" : "reps"))
+        circle(sign < 0 ? "minus" : "plus",(sign < 0 ? "Decrease " : "Increase ") + (weight ? "weight" : "reps"),filled:true) {
+            withAnimation(spring) {
+                if weight {
+                    let increment = book.kg ? 2.5 : 5.0
+                    draft.pounds = min(9999,max(0,draft.pounds*book.scale+Double(sign)*increment))/book.scale
+                } else { draft.reps = min(999,max(1,draft.reps+sign)) }
+            }
+        }
     }
     @ViewBuilder var keypad: some View {
         let isWeight = field == "Weight"
         header(isWeight ? "Weight (\(book.unit))" : field) { go("Workout") }
-        text(value.isEmpty ? (isWeight ? book.show(draft.pounds) : String(draft.reps)) : value,54,.bold,value.isEmpty ? muted : ink)
-            .frame(maxWidth:.infinity,minHeight:90)
-        ForEach(0..<4,id:\.self) { row in
-            HStack {
+        text(value.isEmpty ? (isWeight ? book.show(draft.pounds) : String(draft.reps)) : value,54,.regular,value.isEmpty ? muted : ink)
+            .frame(maxWidth:.infinity,minHeight:64)
+        VStack(spacing:8) { ForEach(0..<4,id:\.self) { row in
+            HStack(spacing:8) {
                 ForEach(0..<3,id:\.self) { col in
                     keyButton(["1","2","3","4","5","6","7","8","9",isWeight ? "." : "","0","⌫"][row*3+col])
                 }
             }
-        }
-        if !error.isEmpty { text(error,14,.medium,red) }
-        primary("Done","checkmark") {
+        } }
+        if !error.isEmpty { text(error,14,.regular,red) }
+        primary("Done") {
             if value.isEmpty { go("Workout") }
             else if isWeight, let v = Double(value), v >= 0 && v <= 9999 { draft.pounds = v / book.scale; go("Workout") }
             else if !isWeight, let v = Int(value), (1...999).contains(v) { draft.reps = v; go("Workout") }
@@ -358,7 +336,7 @@ extension GymLog {
                 value += key
             }
         } label: {
-            text(key,25,.semibold).frame(maxWidth:.infinity,minHeight:61).background(key.isEmpty ? Color.clear : surface).cornerRadius(14)
+            text(key,24).frame(maxWidth:.infinity,minHeight:56).background(key.isEmpty ? Color.clear : surface).clipShape(Capsule())
         }.disabled(key.isEmpty)
     }
 }

@@ -2,120 +2,89 @@ import Foundation
 import SwiftUI
 
 extension GymLog {
-    var medal: some View {
-        #if os(iOS)
-        artwork("award").scaledToFit()
-        #else
-        Circle().fill(control).overlay(Circle().stroke(red,lineWidth:3))
-            .overlay(symbol("trophy.fill",ink,25))
-        #endif
-    }
-
     func recovery(_ height: CGFloat) -> some View {
         let next = active.restTarget ?? active.nextPosition
-        let previous = max(book.best(id) ?? 0,entries.dropLast().map { $0.pounds }.max() ?? 0)
-        let record = book.best(id) != nil && book.beatsRecord(entries.last?.pounds ?? 0,previous:previous)
+        let record = book.isRecord(id,entries.count-1,in:entries)
         return VStack(spacing:18) {
-            workoutHeader
-            HStack(spacing:12) {
-                if record { medal.frame(width:56,height:56) }
-                else { symbol("checkmark.circle.fill",positive,32) }
-                VStack(alignment:.leading,spacing:5) {
-                    text(record ? "New max weight" : "Set \(entries.count) logged",18,.bold)
-                    if let entry = entries.last {
-                        text(lift.name + "  ·  " + book.label(entry),14,.medium,muted)
+            Spacer(minLength:0)
+            timer(min(272,max(170,height-330)),record)
+            HStack(spacing:8) {
+                ForEach([-15,15],id:\.self) { delta in
+                    Button { withAnimation(spring) { book.active?.adjustRest(delta,at:Date()) } } label: {
+                        text(delta < 0 ? "−15 s" : "+15 s",16).frame(width:92,height:44).background(surface).clipShape(Capsule())
                     }
                 }
-                Spacer()
+            }
+            HStack(spacing:10) {
+                HStack(spacing:0) {
+                    text(record ? "New max weight" : "Set \(entries.count) logged",15,record ? .medium : .regular,record ? red : muted)
+                    if let entry = entries.last { text(" · " + book.label(entry),15,.regular,muted) }
+                }.lineLimit(1).minimumScaleFactor(0.7)
                 Button {
                     guard let last = entries.last else { return }
                     book.active?.sets[id]?.removeLast()
                     select(active.position)
                     draft = last
-                } label: { text("Undo",15,.bold,red).frame(minWidth:48,minHeight:44) }
-            }.frame(minHeight:58)
-            TimelineView(.periodic(from:Date(),by:1)) { context in
-                let seconds = active.secondsLeft(at:context.date)
-                let diameter = min(285,max(163,height - 459))
-                Button {
-                    book.active?.toggleRest(at:Date())
-                } label: {
-                    ZStack {
-                        ticks(Double(seconds) / Double(max(1,active.restLength ?? book.rest)))
-                        VStack(spacing:8) {
-                            caption(seconds == 0 ? "Ready" : active.pausedRest == nil ? "Rest" : "Paused")
-                            title(clock(seconds),diameter*0.31)
-                            symbol(seconds == 0 ? "checkmark" : active.pausedRest == nil ? "pause.fill" : "play.fill",ink,18)
-                        }
-                    }.frame(width:diameter,height:diameter)
-                }.disabled(seconds == 0)
-                .accessibilityLabel(seconds == 0 ? "Rest complete" : (active.pausedRest == nil ? "Pause rest " : "Resume rest ") + clock(seconds))
-                #if os(iOS)
-                .sensoryFeedback(.success,trigger:seconds == 0) { _, ready in ready }
-                #endif
+                } label: { text("Undo",15,.medium).frame(minHeight:44).contentShape(Rectangle()) }
+                    .accessibilityLabel("Undo last set")
             }
-            HStack(spacing:28) {
-                ForEach([-15,15],id:\.self) { delta in
-                    Button { book.active?.adjustRest(delta,at:Date()) } label: {
-                        text(delta < 0 ? "−15 s" : "+15 s",16,.bold).frame(width:96,height:45)
-                            .background(control).clipShape(Capsule())
-                    }
-                }
-            }
-            rule
-            VStack(spacing:4) {
-                HStack {
-                    caption(next == active.position ? "Next set" : "Up next")
-                    Spacer()
-                    circle(swap,"Change next exercise") { exerciseList() }
-                }
+            Spacer(minLength:0)
+            HStack(spacing:8) {
                 if let i = next, active.lifts.indices.contains(i) {
                     let key = active.lifts[i]
                     let count = active.entries(key).count
                     let target = book.suggestion(key,count)
-                    let description = count >= 3 ? "Extra set" : "Set \(count + 1) of 3"
-                    liftRow(key,description + (target.pounds > 0 ? "  ·  " + book.label(target) : "")) { showGuide(key) }
+                    Button { showGuide(key) } label: {
+                        HStack(spacing:16) {
+                            equipmentIcon(book.lift(key)).frame(width:60,height:60)
+                            VStack(alignment:.leading,spacing:2) {
+                                text(book.lift(key).name,17)
+                                text((count >= 3 ? "Extra set" : "Set \(count+1)") + (target.pounds > 0 ? " · " + book.label(target) : ""),15,.regular,muted)
+                            }
+                            Spacer(minLength:0)
+                        }.contentShape(Rectangle())
+                    }.accessibilityHint("Shows the demonstration")
                 } else {
-                    text("All planned sets complete",19,.bold).frame(maxWidth:.infinity,minHeight:60)
+                    text("All planned sets complete",17).frame(maxWidth:.infinity,minHeight:60,alignment:.leading)
                 }
+                circle(swap,"Change next exercise") { exerciseList() }
             }
             TimelineView(.periodic(from:Date(),by:1)) { context in
                 let ready = active.secondsLeft(at:context.date) == 0
-                Button {
+                primary(next == nil ? "Finish workout" : ready ? "Continue" : "Skip rest") {
                     if let i = next { select(i) }
                     else { finishPrompt() }
-                } label: {
-                    HStack {
-                        text(next == nil ? "Finish workout" : ready ? "Continue" : "Skip rest",17,.bold,base)
-                        symbol("arrow.right",base,17)
-                    }.frame(maxWidth:.infinity,minHeight:56).background(ink).clipShape(Capsule())
                 }
             }
-            if next == nil {
-                Button { select(active.position) } label: { text("Add another set",15,.bold).frame(height:44) }
-            }
-        }
+            if next == nil { quiet("Add another set") { select(active.position) } }
+        }.padding(.bottom,12).frame(minHeight:max(height,0))
     }
 
-    func ticks(_ portion: Double) -> some View {
-        GeometryReader { g in
-            let radius = g.size.width / 2
-            ZStack {
-                ForEach(0..<2,id:\.self) { layer in
-                    Path { path in
-                        for i in 0..<120 {
-                            if layer == 0 || Double(i)/120 < portion {
-                                let angle = Double(i) * Double.pi / 60
-                                let x = CGFloat(sin(angle))
-                                let y = CGFloat(-cos(angle))
-                                let inner = radius - (i % 15 == 0 ? 24 : 19)
-                                path.move(to:CGPoint(x:radius+x*inner,y:radius+y*inner))
-                                path.addLine(to:CGPoint(x:radius+x*radius,y:radius+y*radius))
-                            }
-                        }
-                    }.stroke(layer == 0 ? edge : red,lineWidth:3)
-                }
-            }
+    // Tap the ring to pause. It turns red when the last set was a new max weight.
+    func timer(_ diameter: CGFloat, _ record: Bool) -> some View {
+        TimelineView(.periodic(from:Date(),by:1)) { context in
+            let seconds = active.secondsLeft(at:context.date)
+            let portion = Double(seconds) / Double(max(1,active.restLength ?? book.rest))
+            let paused = active.pausedRest != nil
+            Button {
+                withAnimation(spring) { book.active?.toggleRest(at:Date()) }
+            } label: {
+                ZStack {
+                    Circle().stroke(edge,lineWidth:5)
+                    Circle().trim(from:0,to:CGFloat(min(1,portion)))
+                        .stroke(record ? red : ink,style:StrokeStyle(lineWidth:5,lineCap:.round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(spring,value:portion)
+                    VStack(spacing:2) {
+                        figure(clock(seconds),diameter*0.27,.light).animation(spring,value:seconds)
+                        text(seconds == 0 ? "Ready" : paused ? "Paused" : "Rest",15,.regular,muted)
+                    }
+                }.padding(3).frame(width:diameter,height:diameter).contentShape(Circle())
+            }.disabled(seconds == 0)
+            .accessibilityLabel(seconds == 0 ? "Rest complete" : (paused ? "Resume rest " : "Pause rest ") + clock(seconds))
+            #if os(iOS)
+            .sensoryFeedback(.success,trigger:seconds == 0) { _, ready in ready }
+            #endif
         }
     }
 }

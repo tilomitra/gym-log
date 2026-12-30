@@ -113,6 +113,20 @@ for (planIndex, indices) in plans.prefix(2).enumerated() {
     precondition(full.count == 21 && full.nextPosition == nil)
     precondition(full.volume == 18900)
 }
+// A record highlights once, not for ties or repeats, and clears after the next workout.
+var fresh = Logbook()
+precondition(!fresh.isRecord("chest",0,in:[light]) && fresh.freshRecords.isEmpty)
+var visit = Workout(name:"Open",lifts:["chest"],started:now)
+visit.sets["chest"] = [light]
+fresh.history.append(visit)
+let climb = [light,heavy,heavy,Entry(pounds:100,reps:1)]
+precondition(climb.indices.map { fresh.isRecord("chest",$0,in:climb) } == [false,true,false,true])
+precondition(!fresh.isRecord("chest",-1,in:[]) && !fresh.isRecord("leg",0,in:[heavy]))
+visit.sets["chest"] = climb
+fresh.history.append(visit)
+precondition(fresh.freshRecords == ["chest"])
+fresh.history.append(visit)
+precondition(fresh.freshRecords.isEmpty)
 var open = Workout(name:"Open",lifts:["custom0"],started:now)
 open.sets["custom0"] = [heavy]
 open.ended = now.addingTimeInterval(90)

@@ -3,15 +3,36 @@ import Foundation
 
 @main
 struct GymLogApp: App {
+    #if os(iOS)
+    init() {
+        // Keep the system's bars and glass. Only lighten the title weights.
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font:UIFont.systemFont(ofSize:30,weight:.medium)]
+        bar.titleTextAttributes = [.font:UIFont.systemFont(ofSize:17,weight:.medium)]
+    }
+    #endif
     var body: some Scene {
         WindowGroup { GymLog() }
+    }
+}
+
+// Every custom button gives a little when pressed and springs back.
+struct Press: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response:0.3,dampingFraction:0.55),value:configuration.isPressed)
     }
 }
 
 struct GymLog: View {
     @Environment(\.colorScheme) var system
     @State var book = Logbook.load()
+    // The visible destination, and the screen underneath when that destination is a sheet or alert.
     @State var page = "Train"
+    @State var root = "Train"
+    @State var tab = "Train"
+    @State var pending: String?
     @State var routine = 0
     @State var guideID = "chest"
     @State var back = "Train"
@@ -23,12 +44,13 @@ struct GymLog: View {
     @State var note = ""
     @State var name = ""
     @State var search = ""
+    @State var query = ""
     @State var field = "Weight"
     @State var value = ""
     @State var error = ""
     @State var paused = false
     @State var adding = false
-    @State var expanded = false
+    @State var openRow = ""
     @State var date = Date()
     @Environment(\.scenePhase) var applicationPhase
     @State var savedIndex = -1
@@ -36,78 +58,285 @@ struct GymLog: View {
     @State var finishBack = "Workout"
     #if os(iOS)
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Namespace var zoom
+    @State var zoomSource = "panel"
     #endif
-    @State var allBests = false
-    @State var showAllSets = false
     @State var choosingNext = false
     @State var planBack = "Train"
 
-    var accent: Color { Color(red:0.96,green:0.17,blue:0.15) }
-    var photo: Color { dark ? Color(red:0.137,green:0.145,blue:0.169) : Color(red:0.941,green:0.945,blue:0.953) }
-    var positive: Color { dark ? Color(red:0.55,green:0.9,blue:0.74) : Color(red:0,green:0.43,blue:0.31) }
-    var control: Color { dark ? Color(white:0.17) : Color(white:0.91) }
-    var swap: String { "arrow.left.arrow.right" }
-
+    // Black, white and gray. Red is reserved for new records and destructive actions.
     var dark: Bool { book.appearance == 2 || (book.appearance == 0 && system == .dark) }
-    var ink: Color { dark ? .white : Color(white:0.07) }
-    var base: Color { dark ? Color(red:0.05,green:0.055,blue:0.065) : .white }
-    var surface: Color { dark ? Color(red:0.11,green:0.115,blue:0.13) : Color(white:0.95) }
-    var raised: Color { dark ? Color(white:0.215) : .white }
-    var muted: Color { dark ? Color(white:0.70) : Color(white:0.37) }
-    var edge: Color { ink.opacity(0.13) }
-    var red: Color { Color(red:dark ? 1 : 0.84,green:dark ? 0.27 : 0.08,blue:dark ? 0.3 : 0.14) }
-    var tint: Color { dark ? Color(red:0.22,green:0.115,blue:0.13) : Color(red:1,green:0.92,blue:0.92) }
-    var tabs: [String] { ["Train","Progress","History"] }
+    var ink: Color { dark ? Color(white:0.953) : Color(white:0.051) }
+    var base: Color { dark ? Color(white:0.059) : .white }
+    var surface: Color { dark ? Color(white:0.114) : Color(white:0.961) }
+    var control: Color { dark ? Color(white:0.19) : .white }
+    var muted: Color { dark ? Color(white:0.64) : Color(white:0.4) }
+    var edge: Color { dark ? Color(white:0.22) : Color(white:0.894) }
+    var red: Color { dark ? Color(red:1,green:0.353,blue:0.384) : Color(red:0.827,green:0.078,blue:0.165) }
+    var swap: String { "arrow.left.arrow.right" }
+    var spring: Animation? {
+        #if os(iOS)
+        reduceMotion ? nil : .spring(duration:0.45,bounce:0.28)
+        #else
+        .spring(response:0.4,dampingFraction:0.7)
+        #endif
+    }
+
+    var tabs: [String] { ["Train","Progress","History","Library"] }
     var active: Workout { book.active ?? Workout(name:"",lifts:[]) }
     var id: String { active.current }
     var lift: Lift { book.lift(id) }
     var entries: [Entry] { active.entries(id) }
     var choices: [String] { plans[routine].map { library[$0].id } }
+    var openRoutine: Bool { routine == 2 && book.active == nil }
+    var heading: String { book.active?.name ?? (openRoutine ? "Open workout" : routines[routine]) }
+
+    // MARK: Navigation
+
+    func isModal(_ target: String) -> Bool {
+        ["Settings","Plans","Guide","Select","Adjust","Exercises","Finish","Discard","Delete"].contains(target)
+    }
+    func isCover(_ target: String) -> Bool { ["Workout","Rest","Summary"].contains(target) }
+    func go(_ target: String) {
+        error = ""
+        date = Date()
+        #if os(iOS)
+        // A sheet has to finish closing before the workout can open over the tabs.
+        if isModal(page) && isCover(target) && !isCover(root) {
+            pending = target
+            page = root
+            return
+        }
+        #endif
+        if tabs.contains(target) { tab = target }
+        if !isModal(target) { root = target }
+        page = target
+    }
+
+    #if os(iOS)
+    var body: some View {
+        tabView
+            .tint(ink)
+            .foregroundStyle(ink)
+            .preferredColorScheme(book.appearance == 0 ? nil : dark ? .dark : .light)
+            .sheet(isPresented:sheet(overWorkout:false),onDismiss:{
+                if let target = pending { pending = nil; go(target) }
+            }) { sheetContent }
+            .fullScreenCover(isPresented:Binding(get:{ isCover(root) },set:{ if !$0 && isCover(root) { go(tab) } })) {
+                workoutCover
+            }
+            .onAppear { date = Date() }
+            .onChange(of:book) { _, updated in updated.save() }
+            .onChange(of:applicationPhase) { _, phase in
+                if phase == .active { date = Date() }
+            }
+    }
+    @ViewBuilder var tabView: some View {
+        let views = TabView(selection:Binding(get:{ tab },set:{ go($0) })) {
+            Tab("Train",systemImage:"dumbbell",value:"Train") {
+                stack("Train",heading) { train }
+            }
+            Tab("Progress",systemImage:"chart.bar",value:"Progress") {
+                stack("Progress","Progress") { progress }
+            }
+            Tab("History",systemImage:"clock",value:"History") {
+                stack("History","History") { history }
+            }
+            Tab(value:"Library",role:.search) {
+                stack("Library","Exercises") { libraryView }
+                    .searchable(text:$query,prompt:"Name, muscle or equipment")
+            }
+        }.tabBarMinimizeBehavior(.onScrollDown)
+        if #available(iOS 26.1, *) {
+            views.tabViewBottomAccessory(isEnabled:book.active != nil) { workoutBar }
+        } else if book.active != nil {
+            views.tabViewBottomAccessory { workoutBar }
+        } else { views }
+    }
+    func screen<Content: View>(_ name: String, @ViewBuilder _ content: ()->Content) -> some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:24) { content() }
+                .padding(.horizontal,20).padding(.top,8).padding(.bottom,28)
+                .frame(maxWidth:610,alignment:.leading).frame(maxWidth:.infinity)
+        }
+        .background(base)
+        .buttonStyle(Press())
+        .navigationTitle(name)
+    }
+    func stack<Content: View>(_ key: String, _ name: String, @ViewBuilder _ content: ()->Content) -> some View {
+        NavigationStack {
+            screen(name,content)
+                .toolbarTitleDisplayMode(.inlineLarge)
+                .toolbar {
+                    if key == "Train" {
+                        ToolbarItemGroup(placement:.topBarTrailing) {
+                            Button(dark ? "Light mode" : "Dark mode",systemImage:dark ? "sun.max" : "moon") {
+                                book.appearance = dark ? 1 : 2
+                            }
+                            Button("Settings",systemImage:"slider.horizontal.3") { go("Settings") }
+                        }
+                    }
+                }
+                .navigationDestination(isPresented:Binding(
+                    get:{ root == "Details" && tab == key },
+                    set:{ if !$0 && root == "Details" { go(tab) } }
+                )) {
+                    screen("Workout details") { details }.toolbarTitleDisplayMode(.inline)
+                }
+        }
+    }
+    // Sits above the tab bar, and slides into it when the bar minimizes.
+    var workoutBar: some View {
+        Button { zoomSource = "bar"; resume() } label: {
+            HStack(spacing:10) {
+                equipmentIcon(lift).frame(width:34,height:34)
+                VStack(alignment:.leading,spacing:1) {
+                    text(lift.name,15,.medium).lineLimit(1)
+                    TimelineView(.periodic(from:active.started,by:1)) { context in
+                        let left = active.secondsLeft(at:context.date)
+                        text(left > 0 ? "Rest " + clock(left) : "Set \(entries.count+1)",13,.regular,muted).monospacedDigit()
+                    }
+                }
+                Spacer(minLength:0)
+                text("Resume",15,.medium)
+            }.padding(.horizontal,16).frame(maxHeight:.infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(Press())
+        .matchedTransitionSource(id:"bar",in:zoom)
+        .accessibilityLabel("Resume workout, " + lift.name)
+    }
+    var workoutCover: some View {
+        NavigationStack {
+            GeometryReader { bounds in
+                ScrollView {
+                    Group {
+                        if root == "Rest" { recovery(bounds.size.height).transition(.blurReplace) }
+                        else if root == "Summary" { celebration.transition(.blurReplace) }
+                        else if book.active != nil { logger(bounds.size.height,bounds.size.width).transition(.blurReplace) }
+                    }
+                    .padding(.horizontal,20)
+                    .frame(maxWidth:610).frame(maxWidth:.infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+                .animation(spring,value:root)
+            }
+            .background(base)
+            .buttonStyle(Press())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if root == "Summary" {
+                    ToolbarItem(placement:.cancellationAction) {
+                        Button("Done",systemImage:"xmark") { go("Train") }
+                    }
+                    ToolbarItem(placement:.topBarTrailing) { shareButton }
+                } else {
+                    ToolbarItem(placement:.cancellationAction) {
+                        Button("Minimize workout",systemImage:"chevron.down") { go(tab) }
+                    }
+                    ToolbarItem(placement:.principal) {
+                        TimelineView(.periodic(from:active.started,by:1)) { context in
+                            text(clock(Int(context.date.timeIntervalSince(active.started))),16,.regular,muted).monospacedDigit()
+                        }.accessibilityLabel("Workout time")
+                    }
+                    ToolbarItem(placement:.topBarTrailing) {
+                        Button("Finish") { finishPrompt() }
+                    }
+                }
+            }
+        }
+        .tint(ink)
+        .foregroundStyle(ink)
+        .navigationTransition(.zoom(sourceID:zoomSource,in:zoom))
+        .sheet(isPresented:sheet(overWorkout:true)) { sheetContent }
+    }
+    func sheet(overWorkout: Bool) -> Binding<Bool> {
+        Binding(
+            get:{ isModal(page) && page != "Delete" && isCover(root) == overWorkout },
+            set:{ if !$0 && isModal(page) && page != "Delete" { page = root } }
+        )
+    }
+    @ViewBuilder var sheetContent: some View {
+        NavigationStack {
+            Group {
+                switch page {
+                case "Settings": settingsForm
+                case "Exercises": screen("Exercises") { workoutList }
+                case "Adjust": screen(field == "Weight" ? "Weight (\(book.unit))" : field) { keypad }
+                case "Guide": screen(book.lift(guideID).name) { guide }
+                case "Select":
+                    screen(adding ? "Add exercise" : "Choose exercise") { picker }
+                        .searchable(text:$search,prompt:"Name, muscle or equipment")
+                case "Finish","Discard": screen(active.name) { confirmation }
+                default: Color.clear
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) {
+                    Button("Close",systemImage:"xmark") { page = root }
+                }
+            }
+        }
+        .tint(ink)
+        .foregroundStyle(ink)
+        .presentationDetents(page == "Adjust" ? [.height(520)] : ["Finish","Discard"].contains(page) ? [.height(400)] : [.large])
+        .presentationBackground(base)
+    }
+    var settingsForm: some View {
+        Form {
+            Section {
+                Picker("Appearance",selection:$book.appearance) {
+                    Text("System").tag(0); Text("Light").tag(1); Text("Dark").tag(2)
+                }
+                Picker("Weight unit",selection:$book.kg) {
+                    Text("Pounds").tag(false); Text("Kilograms").tag(true)
+                }
+            }
+            Section {
+                Stepper(value:$book.goal,in:1...14) { LabeledContent("Weekly goal",value:"\(book.goal)") }
+                Stepper(value:$book.rest,in:0...600,step:15) {
+                    LabeledContent("Auto rest",value:book.rest == 0 ? "Off" : clock(book.rest))
+                }
+            } footer: { Text("Rest starts after each set. Go down to Off to stop it.") }
+            Section {} footer: {
+                Text("Workouts, notes and preferences are saved on this iPhone. Dumbbell weights are per hand.")
+            }
+        }.navigationTitle("Settings")
+    }
+    #else
+    // The WebAssembly preview has no system bars or sheets, so it swaps full pages.
     var body: some View {
         GeometryReader { bounds in
             VStack(spacing:0) {
                 ScrollView(.vertical,showsIndicators:false) {
-                    VStack(alignment:.leading,spacing:18) {
-                        if page == "Workout" { logger(bounds.size.height) }
-                        else if page == "Rest" { recovery(bounds.size.height) }
+                    VStack(alignment:.leading,spacing:22) {
+                        if page == "Workout" { workoutHeader; logger(bounds.size.height-70,bounds.size.width) }
+                        else if page == "Rest" { workoutHeader; recovery(bounds.size.height-70) }
                         else { content }
                     }
                     .padding(.horizontal,20)
                     .padding(.top,10)
-                    .padding(.bottom,tabs.contains(page) ? 22 : 10)
+                    .padding(.bottom,22)
                     .frame(maxWidth:610,alignment:.leading)
                     .frame(maxWidth:.infinity)
                 }.id(page)
-                #if os(iOS)
-                .background(base)
-                .transition(page == "Rest" ? .asymmetric(insertion:.move(edge:.bottom),removal:.identity) : .identity)
-                .zIndex(page == "Rest" ? 1 : 0)
-                #endif
                 if tabs.contains(page) { navigation }
             }
         }
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .foregroundColor(ink)
         .background(base.ignoresSafeArea())
-        .buttonStyle(.plain)
+        .buttonStyle(Press())
         .preferredColorScheme(book.appearance == 0 ? nil : dark ? .dark : .light)
         .onAppear { date = Date() }
-        #if os(iOS)
-        .onChange(of:book) { _, updated in updated.save() }
-        .onChange(of:applicationPhase) { _, phase in
-            if phase == .active { date = Date() }
-        }
-        #else
         .onChange(of:book) { newValue in newValue.save() }
         .onChange(of:applicationPhase) { phase in
             if phase == .active { date = Date() }
         }
-        #endif
     }
-
     @ViewBuilder var content: some View {
         switch page {
-        case "Train": train
         case "Settings": settings
         case "Plans": plansView
         case "Summary": celebration
@@ -117,273 +346,297 @@ struct GymLog: View {
         case "Select": picker
         case "Progress": progress
         case "History": history
+        case "Library": libraryView
         case "Details": details
         case "Finish","Discard","Delete": confirmation
-        default: train
-        }
-    }
-    func text(_ s: String, _ size: CGFloat = 15, _ weight: Font.Weight = .medium, _ color: Color? = nil) -> some View {
-        Text(s).font(.system(size:size,weight:weight)).foregroundColor(color ?? ink)
-    }
-    func title(_ s: String, _ size: CGFloat = 40) -> some View {
-        #if os(iOS)
-        Text(s.uppercased()).font(.custom("Anton-Regular",fixedSize:size)).lineLimit(1).minimumScaleFactor(0.48)
-        #else
-        Text(s.uppercased()).font(.system(size:size*0.8,weight:.black)).lineLimit(1).minimumScaleFactor(0.44)
-        #endif
-    }
-    func caption(_ s: String) -> some View {
-        text(s.uppercased(),11,.bold,muted).tracking(0.9)
-    }
-    @ViewBuilder func symbol(_ s: String, _ color: Color? = nil, _ size: CGFloat = 19) -> some View {
-        #if os(iOS)
-        Image(systemName:s).font(.system(size:size,weight:.semibold)).foregroundColor(color ?? ink)
-        #else
-        if s == "trophy.fill" || s == "trophy" {
-            text("★",size,.bold,color)
-        } else if s == "sun.max" || s == "moon" {
-            text(s == "sun.max" ? "☀" : "☾",23,.medium,color)
-        } else if s == "arrow.up.left.and.arrow.down.right" {
-            text("↗",21,.bold,color)
-        } else if s == "record.circle" {
-            Circle().stroke(red,lineWidth:1.8).frame(width:18,height:18)
-                .overlay(Circle().fill(red).frame(width:8,height:8))
-        } else {
-            Image(systemName:s).font(.system(size:size,weight:.semibold)).foregroundColor(color ?? ink)
-        }
-        #endif
-    }
-    func circle(_ s: String, _ label: String, _ action: @escaping ()->Void) -> some View {
-        Button(action:action) { symbol(s).frame(width:44,height:44).background(surface).clipShape(Circle()) }.accessibilityLabel(label)
-    }
-    func primary(_ label: String, _ icon: String = "arrow.right", hero: Bool = false, action: @escaping ()->Void) -> some View {
-        let color: Color = hero && !dark ? .black : .white
-        return Button(action:action) {
-            HStack(spacing:12) {
-                text(label,17,.bold,color)
-                symbol(icon,color,17)
+        default:
+            HStack {
+                text(heading,30,.medium)
+                Spacer()
+                circle(dark ? "sun.max" : "moon",dark ? "Light mode" : "Dark mode") { book.appearance = dark ? 1 : 2 }
+                circle("slider.horizontal.3","Settings") { go("Settings") }
             }
-            .frame(maxWidth:.infinity).frame(height:56)
-            .background(hero && !dark ? Color.white : accent).clipShape(Capsule())
+            train
         }
     }
-    func header(_ s: String, _ go: @escaping ()->Void) -> some View {
+    var workoutHeader: some View {
         HStack {
-            circle("chevron.left","Back",go)
+            circle("chevron.down","Minimize workout") { go("Train") }
             Spacer()
-            text(s,19,.bold)
+            TimelineView(.periodic(from:active.started,by:1)) { context in
+                text(clock(Int(context.date.timeIntervalSince(active.started))),16,.regular,muted)
+            }
             Spacer()
-            Color.clear.frame(width:44,height:1)
+            Button { finishPrompt() } label: { text("Finish",16).frame(height:44) }
         }
     }
-    func go(_ target: String) {
-        error = ""
-        date = Date()
-        page = target
-    }
-    var rule: some View { Rectangle().fill(edge).frame(height:1) }
     var navigation: some View {
-        VStack(spacing:0) {
-            rule
-            HStack(spacing:0) {
-                ForEach(0..<3,id:\.self) { i in
-                    Button { go(tabs[i]) } label: {
-                        VStack(spacing:5) {
-                            Capsule().fill(page == tabs[i] ? red : Color.clear).frame(width:40,height:3)
-                            symbol(["dumbbell.fill","chart.bar.fill","clock.arrow.circlepath"][i],page == tabs[i] ? red : muted,20).frame(height:26)
-                            text(tabs[i],12,.semibold,page == tabs[i] ? red : muted)
-                        }.frame(maxWidth:.infinity).padding(.bottom,7).contentShape(Rectangle())
-                    }
-                }
-            }
-        }.background(base)
-    }
-    func segment(_ labels:[String], _ current:Int, action:@escaping (Int)->Void) -> some View {
         HStack(spacing:0) {
-            ForEach(labels.indices,id:\.self) { i in
-                Button { action(i) } label: {
-                    VStack(spacing:0) {
-                        text(labels[i],15,.bold,current == i ? ink : muted).lineLimit(1).minimumScaleFactor(0.75).frame(height:41)
-                        Rectangle().fill(i == current ? red : edge).frame(height:3)
-                    }.frame(maxWidth:.infinity).contentShape(Rectangle())
+            ForEach(tabs.indices,id:\.self) { i in
+                Button { go(tabs[i]) } label: {
+                    VStack(spacing:4) {
+                        symbol(["dumbbell.fill","chart.bar.fill","clock.arrow.circlepath","magnifyingglass"][i],page == tabs[i] ? ink : muted,20).frame(height:24)
+                        text(tabs[i],12,.medium,page == tabs[i] ? ink : muted)
+                    }.frame(maxWidth:.infinity).frame(height:54)
+                        .background(page == tabs[i] ? edge : Color.clear).clipShape(Capsule()).contentShape(Rectangle())
                 }
             }
-        }
+        }.padding(4).background(surface).clipShape(Capsule()).padding(.horizontal,16).padding(.vertical,8)
     }
-    var brand: some View {
-        HStack(spacing:9) {
-            HStack(spacing:3) {
-                ForEach(0..<3,id:\.self) { _ in Rectangle().fill(accent).frame(width:6,height:18) }
-            }.rotationEffect(.degrees(23)).padding(.leading,4)
-            title("Gym Log",24)
+    @ViewBuilder var settings: some View {
+        header("Settings") { go("Train") }
+        text("Appearance",15,.regular,muted)
+        segment(["System","Light","Dark"],book.appearance) { book.appearance = $0 }
+        text("Weight unit",15,.regular,muted)
+        segment(["Pounds","Kilograms"],book.kg ? 1 : 0) { book.kg = $0 == 1 }
+        stepRow("Weekly goal","\(book.goal)") { book.goal = min(14,max(1,book.goal+$0)) }
+        stepRow("Auto rest",book.rest == 0 ? "Off" : clock(book.rest)) { book.rest = min(600,max(0,book.rest+15*$0)) }
+        text("Preview data is temporary. Dumbbell weights are per hand.",14,.regular,muted)
+    }
+    func stepRow(_ label:String,_ value:String, step:@escaping (Int)->Void) -> some View {
+        HStack {
+            text(label,17)
             Spacer()
-            circle(dark ? "sun.max" : "moon",dark ? "Light mode" : "Dark mode") {
-                book.appearance = dark ? 1 : 2
-            }
-            circle("slider.horizontal.3","Settings") { go("Settings") }
-        }
-    }
-    @ViewBuilder var train: some View {
-        if dark {
-            VStack(alignment:.leading,spacing:0) {
-                brand
-                Spacer().frame(height:68)
-                hero
-            }
-            .padding(.bottom,26)
-            .background(Cover(plate: routine == 0).padding(.horizontal,-20).padding(.top,-80))
-        } else {
-            brand
-            hero.padding(17).padding(.top,30).background(Cover(plate:routine == 0)).cornerRadius(22)
-        }
-        weekly
-        liftList
-    }
-    var hero: some View {
-        let open = routine == 2 && book.active == nil
-        let name = book.active?.name ?? (open ? "Open workout" : routines[routine])
-        return VStack(alignment:.leading,spacing:9) {
-            HStack(spacing:8) {
-                Rectangle().fill(accent).frame(width:22,height:3)
-                text(book.active != nil ? "IN PROGRESS" : open ? "FREESTYLE" : "TODAY’S WORKOUT",11,.bold,.white).tracking(1)
-            }
-            title(name,dark ? 65 : 56).foregroundColor(.white)
-            HStack(spacing:7) {
-                if !open {
-                    symbol("clock",.white,14)
-                    if book.active == nil {
-                        text("45 min",15,.semibold,.white)
-                    } else {
-                        TimelineView(.periodic(from:active.started,by:1)) { context in
-                            text(clock(Int(context.date.timeIntervalSince(active.started))),15,.semibold,.white)
-                        }
-                    }
-                    text("·",16,.bold,.white)
-                }
-                symbol("dumbbell.fill",.white,15)
-                text(open ? "Choose your exercises" : book.active == nil ? "7 exercises" : setCount(active.count) + " logged",15,.semibold,.white)
-            }
-            HStack(spacing:12) {
-                primary(open ? "Choose exercise" : book.active == nil ? "Start workout" : "Resume workout","play.fill",hero:true) {
-                    if book.active != nil { resume() }
-                    else if open { choose(true) }
-                    else { begin(choices) }
-                }
-                Button {
-                    if book.active == nil { go("Plans") }
-                    else { exerciseList() }
-                } label: {
-                    symbol(book.active == nil ? swap : "list.bullet",.white,20).frame(width:55,height:55)
-                        .background(Color(white:0.17)).clipShape(Circle())
-                }.accessibilityLabel(book.active == nil ? "Change workout" : "Exercises")
-            }.padding(.top,12)
+            circle("minus","Decrease "+label) { step(-1) }
+            text(value,17).frame(minWidth:50)
+            circle("plus","Increase "+label) { step(1) }
         }
     }
     @ViewBuilder var plansView: some View {
         header("Choose workout") { go("Train") }
         ForEach(0..<3,id:\.self) { i in
             Button {
-                routine = i
-                expanded = false
+                chooseRoutine(i)
                 go("Train")
-                if i == 2 { choose(true) }
             } label: {
-                if i < 2 {
-                    VStack(alignment:.leading,spacing:7) {
-                        title(routines[i],43).foregroundColor(.white)
-                        text(plans[i].prefix(3).map { library[$0].name }.joined(separator:" · "),14,.semibold,.white)
-                    }.padding(20).frame(maxWidth:.infinity,minHeight:188,alignment:.bottomLeading)
-                        .background(Cover(plate:i == 0)).cornerRadius(21)
-                } else {
-                    HStack { symbol("plus"); text("Open workout",18,.bold); Spacer(); symbol("chevron.right") }
-                        .padding(22).background(surface).cornerRadius(19)
-                }
+                HStack { text(i == 2 ? "Open workout" : routines[i],17); Spacer(); symbol("chevron.right",muted,14) }
+                    .frame(minHeight:56).contentShape(Rectangle())
             }
         }
     }
+    #endif
 
+    // MARK: Shared pieces
+
+    func text(_ s: String, _ size: CGFloat = 15, _ weight: Font.Weight = .regular, _ color: Color? = nil) -> Text {
+        Text(s).font(.system(size:size,weight:weight)).foregroundColor(color ?? ink)
+    }
+    // Large figures. Digits roll on iOS when the value changes inside an animation.
+    @ViewBuilder func figure(_ s: String, _ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        #if os(iOS)
+        text(s,size,weight).monospacedDigit().tracking(-size*0.03).contentTransition(.numericText())
+            .lineLimit(1).minimumScaleFactor(0.4)
+        #else
+        text(s,size,weight).lineLimit(1).minimumScaleFactor(0.4)
+        #endif
+    }
+    @ViewBuilder func symbol(_ s: String, _ color: Color? = nil, _ size: CGFloat = 18) -> some View {
+        #if os(iOS)
+        Image(systemName:s).font(.system(size:size)).foregroundColor(color ?? ink)
+        #else
+        if s == "trophy.fill" || s == "trophy" {
+            text("★",size,.regular,color)
+        } else if s == "sun.max" || s == "moon" {
+            text(s == "sun.max" ? "☀" : "☾",23,.regular,color)
+        } else {
+            Image(systemName:s).font(.system(size:size)).foregroundColor(color ?? ink)
+        }
+        #endif
+    }
+    @ViewBuilder func circle(_ s: String, _ label: String, filled: Bool = false, size: CGFloat = 44, _ action: @escaping ()->Void) -> some View {
+        #if os(iOS)
+        if filled {
+            Button(action:action) { symbol(s).frame(width:size,height:size).background(control,in:.circle) }.accessibilityLabel(label)
+        } else {
+            Button(action:action) { symbol(s).frame(width:size,height:size).glassEffect(.regular.interactive(),in:.circle) }.accessibilityLabel(label)
+        }
+        #else
+        Button(action:action) { symbol(s).frame(width:size,height:size).background(filled ? control : surface).clipShape(Circle()) }.accessibilityLabel(label)
+        #endif
+    }
+    func primary(_ label: String, action: @escaping ()->Void) -> some View {
+        Button(action:action) {
+            text(label,17,.medium,base).frame(maxWidth:.infinity).frame(height:56).background(ink).clipShape(Capsule())
+        }
+    }
+    func quiet(_ label: String, _ color: Color? = nil, action: @escaping ()->Void) -> some View {
+        Button(action:action) { text(label,16,.medium,color).frame(maxWidth:.infinity,minHeight:44).contentShape(Rectangle()) }
+    }
+    // iOS sheets and stacks supply their own title and close button.
+    @ViewBuilder func header(_ s: String, _ go: @escaping ()->Void) -> some View {
+        #if !os(iOS)
+        HStack {
+            circle("chevron.left","Back",go)
+            Spacer()
+            text(s,17,.medium)
+            Spacer()
+            Color.clear.frame(width:44,height:1)
+        }
+        #endif
+    }
+    func segment(_ labels:[String], _ current:Int, action:@escaping (Int)->Void) -> some View {
+        #if os(iOS)
+        Picker("View",selection:Binding(get:{ current },set:{ i in withAnimation(spring) { action(i) } })) {
+            ForEach(labels.indices,id:\.self) { Text(labels[$0]).tag($0) }
+        }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
+        #else
+        HStack(spacing:0) {
+            ForEach(labels.indices,id:\.self) { i in
+                Button { action(i) } label: {
+                    text(labels[i],15,.regular,current == i ? ink : muted).lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(maxWidth:.infinity).frame(height:38)
+                        .background(current == i ? control : Color.clear).clipShape(Capsule()).contentShape(Rectangle())
+                }
+            }
+        }.padding(3).background(surface).clipShape(Capsule())
+        #endif
+    }
+
+    // MARK: Train
+
+    @ViewBuilder var train: some View {
+        panel
+        weekly
+        liftList
+    }
+    func chooseRoutine(_ i: Int) {
+        withAnimation(spring) {
+            routine = i
+            openRow = ""
+        }
+    }
+    // The one filled card on this screen.
+    var panel: some View {
+        let shown = book.active == nil ? (choices.first ?? "bench") : id
+        return VStack(spacing:14) {
+            equipmentIcon(book.lift(shown),full:true).frame(height:196).frame(maxWidth:.infinity)
+                .id(shown).transition(.scale(scale:0.92).combined(with:.opacity))
+            if book.active == nil {
+                text(openRoutine ? "Choose your own exercises" : "45 min · \(choices.count) exercises",15,.regular,muted)
+            } else {
+                TimelineView(.periodic(from:active.started,by:1)) { context in
+                    text(clock(Int(context.date.timeIntervalSince(active.started))) + " · " + setCount(active.count) + " logged",15,.regular,muted)
+                }
+            }
+            HStack(spacing:8) {
+                primary(openRoutine ? "Choose exercise" : book.active == nil ? "Start workout" : "Resume workout") {
+                    #if os(iOS)
+                    zoomSource = "panel"
+                    #endif
+                    if book.active != nil { resume() }
+                    else if openRoutine { choose(true) }
+                    else { begin(choices) }
+                }
+                if book.active == nil { routineMenu }
+            }
+        }
+        .padding(16)
+        .background(surface)
+        .clipShape(RoundedRectangle(cornerRadius:32,style:.continuous))
+        #if os(iOS)
+        .matchedTransitionSource(id:"panel",in:zoom) { $0.clipShape(.rect(cornerRadius:32)) }
+        #endif
+    }
+    @ViewBuilder var routineMenu: some View {
+        #if os(iOS)
+        Menu {
+            Picker("Workout",selection:Binding(get:{ routine },set:{ chooseRoutine($0) })) {
+                ForEach(0..<3,id:\.self) { Text($0 == 2 ? "Open workout" : routines[$0]).tag($0) }
+            }
+        } label: {
+            symbol(swap).frame(width:56,height:56).background(control,in:.circle)
+        }.accessibilityLabel("Change workout")
+        #else
+        circle(swap,"Change workout",filled:true,size:56) { go("Plans") }
+        #endif
+    }
     var weekly: some View {
         let week = book.week(date)
         let count = week.reduce(0) { $0 + book.sessions($1) }
-        return VStack(spacing:13) {
+        return VStack(spacing:14) {
             HStack {
-                text("This week",21,.bold)
+                text("This week")
                 Spacer()
-                text("\(count) of \(book.goal) workouts",14,.semibold,muted)
+                text("\(count) of \(book.goal) workouts",15,.regular,muted)
             }
             HStack(spacing:0) {
-                ForEach(week.indices,id:\.self) { i in
-                    day(week[i],i)
-                }
+                ForEach(week.indices,id:\.self) { i in day(week[i],i) }
             }
         }
     }
     func day(_ d:Date, _ i:Int) -> some View {
         let done = book.sessions(d) > 0
         let today = Calendar.current.isDate(d,inSameDayAs:date)
-        return VStack(spacing:7) {
-            text(["M","T","W","T","F","S","S"][i],12,today ? .bold : .medium,today ? red : muted)
+        return VStack(spacing:6) {
+            text(["M","T","W","T","F","S","S"][i],13,.regular,muted)
             ZStack {
-                Circle().fill(done ? ink : Color.clear).frame(width:37,height:37)
-                if today { Circle().stroke(red,lineWidth:2).frame(width:37,height:37) }
-                if done { symbol("checkmark",base,16) }
-                else { text(String(Calendar.current.component(.day,from:d)),15,.semibold,today ? red : ink) }
+                Circle().fill(done ? ink : today ? edge : Color.clear).frame(width:36,height:36)
+                if done { symbol("checkmark",base,14) }
+                else { text(String(Calendar.current.component(.day,from:d))) }
             }
-        }.frame(maxWidth:.infinity)
+        }.frame(maxWidth:.infinity).accessibilityElement(children:.ignore)
+            .accessibilityLabel(stamp(d) + (today ? ", today" : "") + (done ? ", workout done" : ""))
     }
     var liftList: some View {
-        let list = book.active?.lifts ?? (routine == 2 ? book.all.map { $0.id } : choices)
-        return VStack(spacing:3) {
-            HStack {
-                text(routine == 2 && book.active == nil ? "Exercise library" : "In this workout",21,.bold)
-                Spacer()
-                Button { expanded.toggle() } label: { text(expanded ? "Show less" : "See all",14,.semibold,muted).frame(height:44) }
-            }
-            ForEach(0..<(expanded ? list.count : min(3,list.count)),id:\.self) { i in
-                liftRow(list[i],book.active == nil ? "" : setCount(active.entries(list[i]).count)) {
-                    if book.active != nil { switchLift(i) } else { showGuide(list[i]) }
+        let list = book.active?.lifts ?? (openRoutine ? book.all.map { $0.id } : choices)
+        return VStack(alignment:.leading,spacing:4) {
+            ForEach(list,id:\.self) { key in
+                if book.active == nil { cueRow(key,book.lift(key).equipment + " · 3 × 8–12") }
+                else {
+                    liftRow(key,setCount(active.entries(key).count)) {
+                        if let i = active.lifts.firstIndex(of:key) { switchLift(i) }
+                    }
                 }
             }
         }
     }
-    @ViewBuilder func equipmentIcon(_ item:Lift) -> some View {
-        if item.cues.isEmpty { symbol("dumbbell.fill",ink,22) }
-        else { Still(id:item.id,thumbnail:true) }
+    @ViewBuilder var libraryView: some View {
+        let found = book.all.filter { $0.matches(query) }
+        #if !os(iOS)
+        text("Exercises",30,.medium)
+        TextField("Name, muscle or equipment",text:$query).padding(14).background(surface).cornerRadius(20)
+        #endif
+        if found.isEmpty { text("No exercises match that search.",16,.regular,muted) }
+        VStack(spacing:4) {
+            ForEach(found,id:\.id) { item in cueRow(item.id,item.equipment + " · " + item.muscle) }
+        }
     }
-    func liftRow(_ key:String, _ detail:String = "", _ action:@escaping ()->Void) -> some View {
+    @ViewBuilder func equipmentIcon(_ item:Lift, full: Bool = false) -> some View {
+        if item.cues.isEmpty { symbol("dumbbell.fill",muted,full ? 60 : 22).frame(maxWidth:.infinity,maxHeight:.infinity) }
+        else { Still(id:item.id,thumbnail:!full) }
+    }
+    func rowLabel(_ item: Lift, _ detail: String, _ turn: Double = 0) -> some View {
+        HStack(spacing:16) {
+            equipmentIcon(item).frame(width:60,height:60)
+            VStack(alignment:.leading,spacing:2) {
+                text(item.name,17)
+                text(detail,15,.regular,muted)
+            }
+            Spacer(minLength:0)
+            symbol("chevron.right",muted,14).rotationEffect(.degrees(turn))
+        }.frame(maxWidth:.infinity,minHeight:72,alignment:.leading).contentShape(Rectangle())
+    }
+    func liftRow(_ key:String, _ detail:String, _ action:@escaping ()->Void) -> some View {
+        Button(action:action) { rowLabel(book.lift(key),detail) }
+    }
+    // Opens in place to show the cues, with the full demonstration one tap further.
+    func cueRow(_ key: String, _ detail: String) -> some View {
         let item = book.lift(key)
-        return Button(action:action) {
-            HStack(spacing:12) {
-                equipmentIcon(item)
-                    .frame(width:64,height:64).background(photo).clipShape(RoundedRectangle(cornerRadius:11))
-                VStack(alignment:.leading,spacing:4) {
-                    text(item.name,16,.bold)
-                    text(item.equipment + "   ·   " + (detail.isEmpty ? "3 × 8–12" : detail),13,.medium,muted)
-                }
-                Spacer()
-                symbol("chevron.right",muted,14)
-            }.padding(.vertical,7).frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-        }
-    }
-    @ViewBuilder var settings: some View {
-        header("Settings") { go("Train") }
-        caption("Appearance")
-        segment(["System","Light","Dark"],book.appearance) { book.appearance = $0 }
-        caption("Weight unit")
-        segment(["Pounds (lb)","Kilograms (kg)"],book.kg ? 1 : 0) { book.kg = $0 == 1 }
-        stepRow("Weekly goal","\(book.goal)") { book.goal = min(14,max(1,book.goal+$0)) }
-        stepRow("Auto rest",book.rest == 0 ? "Off" : clock(book.rest)) { book.rest = min(600,max(0,book.rest+15*$0)) }
-        text("Rest starts after each set. Use 0:00 to switch it off.",14,.regular,muted)
-        rule
-        text("Workouts, notes and preferences are saved locally. Dumbbell weights are per hand.",14,.regular,muted)
-    }
-    func stepRow(_ label:String,_ value:String, step:@escaping (Int)->Void) -> some View {
-        HStack {
-            text(label,16,.semibold)
-            Spacer()
-            circle("minus","Decrease "+label) { step(-1) }
-            text(value,17,.bold).frame(minWidth:50)
-            circle("plus","Increase "+label) { step(1) }
-        }
+        let open = openRow == key
+        return VStack(alignment:.leading,spacing:0) {
+            Button { withAnimation(spring) { openRow = open ? "" : key } } label: { rowLabel(item,detail,open ? 90 : 0) }
+                .accessibilityHint(open ? "Hides the cues" : "Shows the cues")
+            if open {
+                VStack(alignment:.leading,spacing:8) {
+                    ForEach(item.cues,id:\.self) { cue in
+                        text(cue,15,.regular,muted).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
+                    }
+                    Button { showGuide(key) } label: {
+                        text(item.cues.isEmpty ? "Setup notes" : "Demo and setup",15,.medium).frame(minHeight:44).contentShape(Rectangle())
+                    }
+                }.padding(.leading,76).padding(.trailing,12)
+                    .transition(.opacity.combined(with:.move(edge:.top)))
+            }
+        }.clipped()
     }
 }

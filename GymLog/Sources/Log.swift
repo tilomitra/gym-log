@@ -234,6 +234,14 @@ extension Logbook {
     func beatsRecord(_ pounds: Double, previous: Double) -> Bool {
         pounds > previous && show(pounds) != show(previous) && show(pounds - previous) != "0"
     }
+    // Whether a set in the current workout beats the saved best and every earlier set of that workout.
+    func isRecord(_ key: String, _ index: Int, in rows: [Entry]) -> Bool {
+        guard rows.indices.contains(index), let saved = best(key) else { return false }
+        let previous = max(saved,rows.prefix(index).map { $0.pounds }.max() ?? 0)
+        return beatsRecord(rows[index].pounds,previous:previous)
+    }
+    // Records from the latest workout only, so the highlight clears once another workout is saved.
+    var freshRecords: [String] { improvements(history.count-1) }
     func improvements(_ index: Int) -> [String] {
         guard history.indices.contains(index) else { return [] }
         let session = history[index]
