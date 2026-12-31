@@ -30,6 +30,8 @@ struct Press: ButtonStyle {
 
 struct GymLog: View {
     @Environment(\.colorScheme) var system
+    // Read before anything is saved, so it is true only on the launch that finds the problem.
+    @State var unreadable = Logbook.isUnreadable()
     @State var book = Logbook.load()
     // The visible destination, and the screen underneath when that destination is a sheet or alert.
     @State var page = "Train"
@@ -154,6 +156,11 @@ struct GymLog: View {
                 }
             }
             .onOpenURL { open($0) }
+            .alert("Your saved log can’t be read",isPresented:$unreadable) {
+                Button("OK",role:.cancel) {}
+            } message: {
+                Text("A copy is kept on this iPhone. Don’t delete the app. Your workouts come back when a version of Gym Log can read them. Until then, new workouts are saved to a new log.")
+            }
             .onChange(of:applicationPhase) { _, phase in
                 if phase == .active { date = Date() }
             }
@@ -328,6 +335,11 @@ struct GymLog: View {
             } footer: { Text("Rest starts after each set. Go down to Off to stop it.") }
             Section {} footer: {
                 Text("Workouts, notes and preferences are saved on this iPhone. Dumbbell weights are per hand.")
+            }
+            if !Logbook.unread().isEmpty {
+                Section {} footer: {
+                    Text("An earlier log can’t be read. A copy is kept on this iPhone, so don’t delete the app.")
+                }
             }
         }.navigationTitle("Settings")
     }

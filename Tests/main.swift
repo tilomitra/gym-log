@@ -32,6 +32,53 @@ legacy["active"] = existing
 let old = try JSONDecoder().decode(Logbook.self,from:JSONSerialization.data(withJSONObject:legacy))
 precondition(old.active?.sets == session.sets && old.active?.restTarget == nil)
 precondition(old.female == nil)
+// A log that cannot be read is kept through later saves, and comes back once it can be read.
+let suite = "gym-log.tests"
+let store = UserDefaults(suiteName:suite)!
+store.removePersistentDomain(forName:suite)
+precondition(Logbook.load(from:store) == Logbook() && !Logbook.isUnreadable(in:store))
+var earlier = Logbook()
+earlier.kg = true
+earlier.goal = 5
+earlier.custom = [Lift("custom0","Farmer carry","Other"),Lift("custom1","Sled push","Other")]
+earlier.notes = ["custom0":"Two lengths","chest":"Seat 4"]
+var carry = Workout(name:"Open",lifts:["custom0","chest"],started:now)
+carry.sets = ["custom0":[heavy],"chest":[light]]
+earlier.history = [carry]
+earlier.active = session
+let readable = try JSONEncoder().encode(earlier)
+let broken = Data("{\"history\":7}".utf8)
+store.set(broken,forKey:Logbook.key)
+precondition(Logbook.isUnreadable(in:store))
+var newer = Logbook.load(from:store)
+precondition(newer == Logbook() && Logbook.unread(in:store) == [broken])
+_ = Logbook.load(from:store)
+precondition(Logbook.unread(in:store) == [broken])
+newer.goal = 4
+newer.custom = [Lift("custom0","sled push","Other")]
+newer.notes = ["chest":"Seat 5"]
+var push = Workout(name:"Open",lifts:["custom0"],started:now.addingTimeInterval(86400))
+push.sets = ["custom0":[light]]
+newer.history = [push]
+newer.save(to:store)
+precondition(!Logbook.isUnreadable(in:store))
+precondition(Logbook.load(from:store) == newer && Logbook.unread(in:store) == [broken])
+// Stands in for a version that can read the copy. The other copy stays.
+store.set([broken,readable],forKey:Logbook.unreadKey)
+let joined = Logbook.load(from:store)
+precondition(Logbook.unread(in:store) == [broken])
+precondition(joined.custom.map { $0.id } == ["custom0","custom1"] && joined.custom[1].name == "Farmer carry")
+precondition(joined.history.count == 2 && joined.history[1] == push)
+precondition(joined.history[0].lifts == ["custom1","chest"])
+precondition(joined.history[0].sets == ["custom1":[heavy],"chest":[light]])
+precondition(joined.notes == ["custom1":"Two lengths","chest":"Seat 5"])
+precondition(joined.kg && joined.goal == 4 && joined.active == session)
+precondition(Logbook.load(from:store) == joined)
+// Restoring the same copy twice adds nothing.
+var again = joined
+again.restore(earlier)
+precondition(again == joined)
+store.removePersistentDomain(forName:suite)
 var figure = Logbook()
 figure.female = true
 let reopened = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(figure))
