@@ -78,6 +78,9 @@ struct Workout: Codable, Equatable {
     var restTarget: Int?
     var pausedRest: Int?
     var restLength: Int?
+    // Set when the workout should be in Apple Health, and whether it got there.
+    var healthID: String?
+    var inHealth: Bool?
     var count: Int { sets.values.reduce(0) { $0 + $1.count } }
     var duration: Int { max(0,Int((ended ?? Date()).timeIntervalSince(started))) }
     var current: String { lifts.indices.contains(position) ? lifts[position] : "" }
@@ -96,6 +99,10 @@ struct Logbook: Codable, Equatable {
     var notes: [String:String] = [:]
     // Figure in the muscle map. Missing in older data, which means male.
     var female: Bool?
+    // Save finished workouts to Apple Health. Missing means off.
+    var health: Bool?
+    // Deleted workouts that still have to be removed from Apple Health.
+    var healthRemovals: [String]?
     var all: [Lift] { library + custom }
     func lift(_ id: String) -> Lift { all.first { $0.id == id } ?? Lift(id,id,"Other") }
     var unit: String { kg ? "kg" : "lb" }
@@ -188,7 +195,10 @@ extension Logbook {
             return copy
         }
         let known = history
-        history += old.history.map(renamed).filter { !known.contains($0) }
+        history += old.history.map(renamed).filter { item in
+            // The same workout can differ in whether it has reached Apple Health yet.
+            !known.contains { $0 == item || ($0.healthID != nil && $0.healthID == item.healthID) }
+        }
         history.sort { $0.started < $1.started }
         if active == nil { active = old.active.map(renamed) }
         for (id, note) in old.notes where (notes[ids[id] ?? id] ?? "").isEmpty { notes[ids[id] ?? id] = note }
@@ -199,6 +209,10 @@ extension Logbook {
         if rest == fresh.rest { rest = old.rest }
         if goal == fresh.goal { goal = old.goal }
         if female == nil { female = old.female }
+        if health == nil { health = old.health }
+        let waiting = healthRemovals ?? []
+        let removals = waiting + (old.healthRemovals ?? []).filter { !waiting.contains($0) }
+        healthRemovals = removals.isEmpty ? nil : removals
     }
 }
 
@@ -330,6 +344,31 @@ extension Logbook {
             guard let last = previousBest(key,before:index), let best = session.best(key) else { return false }
             return beatsRecord(best,previous:last)
         }
+    }
+}
+
+// What Apple Health still needs. Kept free of HealthKit so the tests cover it.
+extension Logbook {
+    var healthQueue: [Workout] {
+        health == true ? history.filter { $0.healthID != nil && $0.inHealth != true } : []
+    }
+    // Only workouts finished while the setting is on go to Apple Health.
+    mutating func finish(_ session: Workout) {
+        var session = session
+        if health == true { session.healthID = UUID().uuidString }
+        history.append(session)
+    }
+    mutating func delete(_ index: Int) {
+        guard history.indices.contains(index) else { return }
+        // Even if it is not marked as saved, a save may be under way.
+        if let key = history.remove(at:index).healthID { healthRemovals = (healthRemovals ?? []) + [key] }
+    }
+    mutating func healthSaved(_ key: String) {
+        if let index = history.firstIndex(where:{ $0.healthID == key }) { history[index].inHealth = true }
+    }
+    mutating func healthRemoved(_ key: String) {
+        healthRemovals?.removeAll { $0 == key }
+        if healthRemovals?.isEmpty == true { healthRemovals = nil }
     }
 }
 

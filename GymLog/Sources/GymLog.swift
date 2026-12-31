@@ -69,6 +69,8 @@ struct GymLog: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Namespace var zoom
     @State var zoomSource = "panel"
+    @State var healthDenied = false
+    @State var healthBusy = false
     #endif
     @State var choosingNext = false
     @State var planBack = "Train"
@@ -164,7 +166,7 @@ struct GymLog: View {
                 Text("A copy is kept on this iPhone. Don’t delete the app. Your workouts come back when a version of Gym Log can read them. Until then, new workouts are saved to a new log.")
             }
             .onChange(of:applicationPhase) { _, phase in
-                if phase == .active { date = Date() }
+                if phase == .active { date = Date(); syncHealth() }
             }
     }
     @ViewBuilder var tabView: some View {
@@ -337,6 +339,13 @@ struct GymLog: View {
                     LabeledContent("Auto rest",value:book.rest == 0 ? "Off" : clock(book.rest))
                 }
             } footer: { Text("Rest starts after each set. Go down to Off to stop it.") }
+            Section {
+                Toggle("Save to Apple Health",isOn:Binding(get:{ book.health == true },set:{ setHealth($0) }))
+            } footer: {
+                if healthDenied || (book.health == true && !healthAllowed) {
+                    Text("Apple Health does not allow this yet. In the Health app, let Gym Log save workouts, then try again.")
+                } else { Text("Saves the time and length of each workout you finish from now on. Sets and weights stay in Gym Log.") }
+            }
             Section {} footer: {
                 Text("Workouts, notes and preferences are saved on this iPhone. Dumbbell weights are per hand.")
             }
