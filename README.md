@@ -14,7 +14,7 @@ Log a set in one tap, rest, and see what you lifted last time.
 
 [Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Contributing](#contributing)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with the next routine, this week’s workouts and the exercise list"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of leg press, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with the next workout, this week’s workouts and the exercise list"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of leg press, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
 
 </div>
 
@@ -22,8 +22,8 @@ Log a set in one tap, rest, and see what you lifted last time.
 
 - **Fast logging.** Weight and reps start from the same set last time. Adjust with the steppers or type a value, then log it.
 - **Rest timer.** Starts after each set. Pause it, add or remove 15 seconds, or skip it.
-- **Routines or your own plan.** Start Full Body A or B, or open an empty workout and add exercises as you go.
-- **19 exercises, all animated.** Each has a looping 3D demonstration, three technique cues and room for your setup notes. Add custom exercises for anything else.
+- **A workout for any day.** Pick Full body, Upper, Lower, Push or Pull and get a complete workout at once, led by the muscles you rested longest. Change its length, shuffle it, swap any exercise, choose your own muscles, or start from an empty list.
+- **26 exercises, all animated.** Machines, dumbbells and the main barbell lifts. Each has a looping 3D demonstration, three technique cues and room for your setup notes. Add custom exercises for anything else.
 - **Records.** A new max weight turns red as soon as you log it, and again in the workout recap.
 - **Pounds or kilograms, light or dark.** Switch either at any time.
 - **Apple Health, if you want it.** Turn on **Save to Apple Health** in Settings to save the time and length of each finished workout there. Gym Log never reads your health data.
@@ -41,7 +41,7 @@ Follow max weight and volume over 4, 8 or 12 weeks, or all time. The muscle map 
 
 ### Widgets
 
-**Workout** shows your next routine, or the current exercise and rest timer during a workout. **This week** counts workouts against your weekly goal. Both come in Home Screen and Lock Screen sizes.
+**Workout** shows your next workout, or the current exercise and rest timer during a workout. **This week** counts workouts against your weekly goal. Both come in Home Screen and Lock Screen sizes.
 
 <div align="center">
 

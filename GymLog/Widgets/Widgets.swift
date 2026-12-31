@@ -58,12 +58,13 @@ struct WorkoutView: View {
     let date: Date
     let book: Logbook
 
+    var next: Plan { book.suggestedPlan }
     var lift: String? {
-        guard let active = book.active else { return library[plans[book.nextRoutine][0]].id }
+        guard let active = book.active else { return next.lifts.first }
         return active.upNext.map { active.lifts[$0] }
     }
     var title: String {
-        guard let active = book.active else { return routines[book.nextRoutine] }
+        guard let active = book.active else { return next.title }
         return lift.map { book.lift($0).name } ?? (active.lifts.isEmpty ? active.name : "All sets done")
     }
     var caption: String {
@@ -71,7 +72,7 @@ struct WorkoutView: View {
         return family == .systemSmall ? setCount(active.count) + " logged" : active.name + " · " + setCount(active.count)
     }
     var detail: Text {
-        guard let active = book.active else { return Text("\(plans[book.nextRoutine].count) exercises") }
+        guard let active = book.active else { return Text("\(next.items.count) exercises") }
         if active.pausedRest != nil { return Text("Rest paused " + clock(active.secondsLeft(at:date))) }
         if let end = active.restUntil, end > date { return Text("Rest \(Text(timerInterval:date...end,countsDown:true))") }
         guard let lift else { return Text("Ready to finish") }

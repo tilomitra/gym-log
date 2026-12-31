@@ -36,7 +36,11 @@ struct GymLog: View {
     @State var root = "Train"
     @State var tab = "Train"
     @State var pending: String?
-    @State var routine = 0
+    // The workout offered on Train until one is in progress.
+    @State var plan = Logbook.load().suggestedPlan
+    @State var planNote = ""
+    @State var swapping: Int?
+    @State var picked: [String] = []
     @State var guideID = "chest"
     @State var back = "Train"
     @State var selected = "chest"
@@ -94,14 +98,12 @@ struct GymLog: View {
     var id: String { active.current }
     var lift: Lift { book.lift(id) }
     var entries: [Entry] { active.entries(id) }
-    var choices: [String] { plans[routine].map { library[$0].id } }
-    var openRoutine: Bool { routine == 2 && book.active == nil }
-    var heading: String { book.active?.name ?? (openRoutine ? "Open workout" : routines[routine]) }
+    var heading: String { book.active?.name ?? "Train" }
 
     // MARK: Navigation
 
     func isModal(_ target: String) -> Bool {
-        ["Settings","Plans","Guide","Select","Adjust","Exercises","Finish","Discard","Delete"].contains(target)
+        ["Settings","Swap","Muscles","Guide","Select","Adjust","Exercises","Finish","Discard","Delete"].contains(target)
     }
     func isCover(_ target: String) -> Bool { ["Workout","Rest","Summary"].contains(target) }
     func go(_ target: String) {
@@ -125,7 +127,7 @@ struct GymLog: View {
     func open(_ url: URL) {
         if url.host() == "week" { go("Progress") }
         else if book.active == nil {
-            chooseRoutine(book.nextRoutine)
+            if plan.focus != book.suggestedFocus { suggest() }
             go("Train")
         } else if !isCover(root) {
             zoomSource = "panel"
@@ -296,6 +298,8 @@ struct GymLog: View {
                 case "Select":
                     screen(adding ? "Add exercise" : "Choose exercise") { picker }
                         .searchable(text:$search,prompt:"Name, muscle or equipment")
+                case "Swap": screen("Swap exercise") { swapView }
+                case "Muscles": screen("Pick muscles") { musclePicker }
                 case "Finish","Discard": screen(active.name) { confirmation }
                 default: Color.clear
                 }
@@ -374,7 +378,8 @@ struct GymLog: View {
     @ViewBuilder var content: some View {
         switch page {
         case "Settings": settings
-        case "Plans": plansView
+        case "Swap": swapView
+        case "Muscles": musclePicker
         case "Summary": celebration
         case "Exercises": workoutList
         case "Adjust": keypad
@@ -436,18 +441,6 @@ struct GymLog: View {
             circle("minus","Decrease "+label) { step(-1) }
             text(value,17).frame(minWidth:50)
             circle("plus","Increase "+label) { step(1) }
-        }
-    }
-    @ViewBuilder var plansView: some View {
-        header("Choose workout") { go("Train") }
-        ForEach(0..<3,id:\.self) { i in
-            Button {
-                chooseRoutine(i)
-                go("Train")
-            } label: {
-                HStack { text(i == 2 ? "Open workout" : routines[i],17); Spacer(); symbol("chevron.right",muted,14) }
-                    .frame(minHeight:56).contentShape(Rectangle())
-            }
         }
     }
     #endif
@@ -531,60 +524,41 @@ struct GymLog: View {
     // MARK: Train
 
     @ViewBuilder var train: some View {
-        panel
-        weekly
-        liftList
-    }
-    func chooseRoutine(_ i: Int) {
-        withAnimation(spring) {
-            routine = i
-            openRow = ""
+        if book.active == nil {
+            focusBar
+            panel
+            planList
+        } else {
+            panel
+            activeList
         }
+        weekly
     }
     // The one filled card on this screen.
     var panel: some View {
-        let shown = book.active == nil ? (choices.first ?? "bench") : id
-        return VStack(spacing:14) {
-            equipmentIcon(book.lift(shown),full:true).frame(height:196).frame(maxWidth:.infinity)
-                .id(shown).transition(.scale(scale:0.92).combined(with:.opacity))
-            if book.active == nil {
-                text(openRoutine ? "Choose your own exercises" : "45 min · \(choices.count) exercises",15,.regular,muted)
-            } else {
-                TimelineView(.periodic(from:active.started,by:1)) { context in
-                    text(clock(Int(context.date.timeIntervalSince(active.started))) + " · " + setCount(active.count) + " logged",15,.regular,muted)
-                }
-            }
-            HStack(spacing:8) {
-                primary(openRoutine ? "Choose exercise" : book.active == nil ? "Start workout" : "Resume workout") {
-                    #if os(iOS)
-                    zoomSource = "panel"
-                    #endif
-                    if book.active != nil { resume() }
-                    else if openRoutine { choose(true) }
-                    else { begin(choices) }
-                }
-                if book.active == nil { routineMenu }
-            }
+        VStack(spacing:14) {
+            if book.active == nil { planPanel } else { activePanel }
         }
         .padding(16)
+        .frame(maxWidth:.infinity)
         .background(surface)
         .clipShape(RoundedRectangle(cornerRadius:32,style:.continuous))
         #if os(iOS)
         .matchedTransitionSource(id:"panel",in:zoom) { $0.clipShape(.rect(cornerRadius:32)) }
         #endif
     }
-    @ViewBuilder var routineMenu: some View {
-        #if os(iOS)
-        Menu {
-            Picker("Workout",selection:Binding(get:{ routine },set:{ chooseRoutine($0) })) {
-                ForEach(0..<3,id:\.self) { Text($0 == 2 ? "Open workout" : routines[$0]).tag($0) }
-            }
-        } label: {
-            symbol(swap).frame(width:56,height:56).background(control,in:.circle)
-        }.accessibilityLabel("Change workout")
-        #else
-        circle(swap,"Change workout",filled:true,size:56) { go("Plans") }
-        #endif
+    @ViewBuilder var activePanel: some View {
+        equipmentIcon(lift,full:true).frame(height:196).frame(maxWidth:.infinity)
+            .id(id).transition(.scale(scale:0.92).combined(with:.opacity))
+        TimelineView(.periodic(from:active.started,by:1)) { context in
+            text(clock(Int(context.date.timeIntervalSince(active.started))) + " · " + setCount(active.count) + " logged",15,.regular,muted)
+        }
+        primary("Resume workout") {
+            #if os(iOS)
+            zoomSource = "panel"
+            #endif
+            resume()
+        }
     }
     var weekly: some View {
         let week = book.week(date)
@@ -613,15 +587,11 @@ struct GymLog: View {
         }.frame(maxWidth:.infinity).accessibilityElement(children:.ignore)
             .accessibilityLabel(stamp(d) + (today ? ", today" : "") + (done ? ", workout done" : ""))
     }
-    var liftList: some View {
-        let list = book.active?.lifts ?? (openRoutine ? book.all.map { $0.id } : choices)
-        return VStack(alignment:.leading,spacing:4) {
-            ForEach(list,id:\.self) { key in
-                if book.active == nil { cueRow(key,book.lift(key).equipment + " · 3 × 8–12") }
-                else {
-                    liftRow(key,setCount(active.entries(key).count)) {
-                        if let i = active.lifts.firstIndex(of:key) { switchLift(i) }
-                    }
+    var activeList: some View {
+        VStack(alignment:.leading,spacing:4) {
+            ForEach(active.lifts,id:\.self) { key in
+                liftRow(key,setCount(active.entries(key).count)) {
+                    if let i = active.lifts.firstIndex(of:key) { switchLift(i) }
                 }
             }
         }
@@ -641,7 +611,7 @@ struct GymLog: View {
         if item.cues.isEmpty { symbol("dumbbell.fill",muted,full ? 60 : 22).frame(maxWidth:.infinity,maxHeight:.infinity) }
         else { Still(id:item.id,thumbnail:!full) }
     }
-    func rowLabel(_ item: Lift, _ detail: String, _ turn: Double = 0) -> some View {
+    func rowLabel(_ item: Lift, _ detail: String, _ turn: Double = 0, chevron: Bool = true) -> some View {
         HStack(spacing:16) {
             equipmentIcon(item).frame(width:60,height:60)
             VStack(alignment:.leading,spacing:2) {
@@ -649,19 +619,27 @@ struct GymLog: View {
                 text(detail,15,.regular,muted)
             }
             Spacer(minLength:0)
-            symbol("chevron.right",muted,14).rotationEffect(.degrees(turn))
+            if chevron { symbol("chevron.right",muted,14).rotationEffect(.degrees(turn)) }
         }.frame(maxWidth:.infinity,minHeight:72,alignment:.leading).contentShape(Rectangle())
     }
     func liftRow(_ key:String, _ detail:String, _ action:@escaping ()->Void) -> some View {
         Button(action:action) { rowLabel(book.lift(key),detail) }
     }
     // Opens in place to show the cues, with the full demonstration one tap further.
-    func cueRow(_ key: String, _ detail: String) -> some View {
+    func cueRow(_ key: String, _ detail: String, swappable: Bool = false) -> some View {
         let item = book.lift(key)
         let open = openRow == key
         return VStack(alignment:.leading,spacing:0) {
-            Button { withAnimation(spring) { openRow = open ? "" : key } } label: { rowLabel(item,detail,open ? 90 : 0) }
-                .accessibilityHint(open ? "Hides the cues" : "Shows the cues")
+            HStack(spacing:0) {
+                Button { withAnimation(spring) { openRow = open ? "" : key } } label: {
+                    rowLabel(item,detail,open ? 90 : 0,chevron:!swappable)
+                }.accessibilityHint(open ? "Hides the cues" : "Shows the cues")
+                if swappable {
+                    Button { swapLift(key) } label: {
+                        symbol(swap,muted,16).frame(width:44,height:44).contentShape(Rectangle())
+                    }.padding(.trailing,-12).accessibilityLabel("Swap " + item.name)
+                }
+            }
             if open {
                 VStack(alignment:.leading,spacing:8) {
                     ForEach(item.cues,id:\.self) { cue in

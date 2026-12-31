@@ -294,6 +294,7 @@ extension GymLog {
     }
     func discard() {
         book.active = nil
+        suggest()
         go("Train")
     }
     func saveWorkout() {
@@ -306,6 +307,7 @@ extension GymLog {
         savedIndex = sessionIndex
         go("Summary")
         book.active = nil
+        suggest()
         #if os(iOS)
         syncHealth()
         #endif

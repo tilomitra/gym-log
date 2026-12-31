@@ -35,9 +35,9 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 ## Architecture
 
-**Model: `Log.swift`.** Foundation only; keep SwiftUI/UIKit out so the tests still compile. It holds the exercise `library`, `routines`/`plans`, `Workout`, `Logbook` and formatting helpers. Rest-timer methods take the current time as a parameter (`at: now`) for testability.
+**Model: `Log.swift`.** Foundation only; keep SwiftUI/UIKit out so the tests still compile. It holds the exercise `library`, `Workout`, `Logbook`, the workout generator (`Plan`) and formatting helpers. Rest-timer methods take the current time as a parameter (`at: now`) for testability.
 
-**UI: one `GymLog` view.** Declared in `GymLog.swift` with all `@State`, theme colors and shared components (`text`, `figure`, `primary`, `quiet`, `circle`, `segment`). `Workout.swift`, `Rest.swift`, `Stats.swift` and `Health.swift` add screens and actions as `extension GymLog`.
+**UI: one `GymLog` view.** Declared in `GymLog.swift` with all `@State`, theme colors and shared components (`text`, `figure`, `primary`, `quiet`, `circle`, `segment`). `Train.swift` (building a workout), `Workout.swift`, `Rest.swift`, `Stats.swift` and `Health.swift` add screens and actions as `extension GymLog`.
 
 **Navigation (iOS).** `go("...")` is the only way to move. `page` is the visible destination, `root` the screen under any sheet or alert, and `tab` the selected tab. Native containers are derived from these:
 - Tabs (`Train`, `Progress`, `History`, `Library`) are a system `TabView`, each with its own `NavigationStack`. `Library` is the search tab. `Details` is pushed on the current tab.
@@ -47,6 +47,8 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 **Look.** Black, white and gray, plus one cobalt `accent` used only for the muscle map in Progress > Muscles (with its `MuscleScan` entrance on iOS) and the scale under it. The female figure (`Logbook.female`) is the male paths reshaped by `feminine` in `Anatomy.swift`, plus its own chest and bun. Weights regular and medium only, at most one filled panel per screen. `red` means a new record or a destructive action, nothing else. Records come from `Logbook.isRecord` during a workout and `freshRecords` afterwards, which clears once another workout is saved. `Media.swift` recolors the demo videos at playback so their encoded backdrop matches `base`; change both together.
 
+**Generated workouts.** Train always shows a ready `Plan`, held in `@State` and never saved. A focus is an ordered list of `places`, each a pool of exercise ids; `choose` fills a place with the exercise done longest ago, so the result depends only on the history and `turn` (Shuffle). An item with `mine` was picked by hand and survives Shuffle. `suggestedFocus` compares when push, pull and leg muscles were last trained, not workout names, so older `Full Body A`/`B` sessions still count. The widgets show the same `suggestedPlan`.
+
 **Persistence.** The whole `Logbook`, including the workout in progress, is one JSON value in `UserDefaults` under `gym-log.book.1`, saved on any change to `book`. `load()` falls back to an empty `Logbook` if decoding fails, so an incompatible model change silently loses the user's history. New stored properties must be optional (a default value alone does not make synthesized `Codable` tolerate a missing key); `Tests/main.swift` has a legacy-data check to extend.
 
 **Widgets: `GymLog/Widgets/`.** A second target, `GymLogWidgets` (`com.gymlog.carbon.widgets`), compiles `Widgets.swift` with `Log.swift` and bundles `Thumbnails`. It is read-only. `Logbook.save()` also writes a copy to the App Group `group.com.gymlog.carbon`, which the widgets read with `Logbook.shared()`; the app itself only ever loads from its own defaults. `GymLog.swift` reloads the widgets when `active`, `history` or `goal` changes, so extend that check if a widget starts to show something else. Taps arrive as `gymlog://workout` or `gymlog://week` in `open(_:)`. Entries cover the end of the rest and each midnight. Views must also read when the system tints them one color, so show state with shape or opacity.
@@ -55,7 +57,7 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 **Data conventions.**
 - Weights are always stored in pounds. Convert only at display/input through `Logbook.scale`, `show` and `weight`. Use `beatsRecord` for records, since it ignores kg rounding differences.
-- `plans` refers to exercises by index in `library`, so only append to `library`. Exercise ids are persisted and also name the media files, so don't rename them.
+- Only append to `library`. Exercise ids are persisted and also name the media files, so don't rename them.
 - Custom exercises have ids `custom<N>`, muscle `Other` and no cues. Empty `cues` is what marks an exercise as custom and without media.
 - Dumbbell weights are per hand.
 
@@ -63,7 +65,7 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 ## Adding an exercise
 
-1. Append the `Lift` in `Log.swift` with three cues. Update `equipment` if it isn't a machine and `group` if its muscle is new.
+1. Append the `Lift` in `Log.swift` with three cues. Update `equipment` if it isn't a machine and `group` if its muscle is new. Add its id to the pools above `places` so that generated workouts use it.
 2. Model it in the Blender scenes (`design/guides.py`), add the id to its `guides` list and the default list in `design/v3/render-loops.sh`, then run `bash design/v3/render-loops.sh <id>` (Blender 4.3, FFmpeg; `GYM_METAL=1` for GPU). This writes `<id>.png`, `<id>.mp4`, `<id>Light.mp4` and `Thumbnails/<id>.png` to `GymLog/Resources`; intermediates go to `../scratch`.
 3. Add the PNG and both MP4s to `GymLog.xcodeproj/project.pbxproj`. It lists files explicitly, as it does for new Swift files. `Thumbnails` is a folder reference and needs no entry.
 4. Regenerate `Poses.swift` with `blender -b -P design/preview-poses.py` and extend `Tests/main.swift`.
