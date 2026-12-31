@@ -1,6 +1,18 @@
 import SwiftUI
 import Foundation
 
+struct PastSet: Equatable {
+    var key: String
+    var index: Int
+    // The workout before this set was opened, for Undo.
+    var before: Workout
+    var change: String
+}
+struct PastUndo: Equatable {
+    var change: String
+    var before: Workout
+}
+
 extension GymLog {
     var records:[Lift] {
         book.all.filter { book.best($0.id) != nil }
@@ -255,19 +267,24 @@ extension GymLog {
                 text(session.name,28,.medium)
                 text(stamp(session.started,year:true) + " · " + summary(session),15,.regular,muted)
             }
+            #if !os(iOS)
+            undoBar
+            #endif
             ForEach(session.lifts.filter { !session.entries($0).isEmpty },id:\.self) { key in
-                VStack(alignment:.leading,spacing:10) {
-                    text(book.lift(key).name,17,.medium)
-                    ForEach(session.entries(key).indices,id:\.self) { i in
-                        let entry = session.entries(key)[i]
-                        let record = wins.contains(key) && session.entries(key).firstIndex { $0.pounds == session.best(key) } == i
-                        HStack {
-                            text("Set \(i+1)",16,.regular,muted)
-                            Spacer()
-                            text(book.label(entry),16,.regular,record ? red : ink)
-                        }.accessibilityElement(children:.combine)
-                    }
+                let rows = session.entries(key)
+                let top = wins.contains(key) ? rows.firstIndex { $0.pounds == session.best(key) } : nil
+                VStack(alignment:.leading,spacing:0) {
+                    text(book.lift(key).name,17,.medium).padding(.bottom,4)
+                    ForEach(rows.indices,id:\.self) { i in pastRow(key,i,rows[i],record:i == top) }
+                    Button { withAnimation(spring) { addPastSet(key) } } label: {
+                        HStack(spacing:8) { symbol("plus",nil,14); text("Add set",16,.medium) }
+                            .frame(minHeight:44).contentShape(Rectangle())
+                    }.accessibilityLabel("Add set to " + book.lift(key).name)
                 }
+            }
+            Button { choose(true) } label: {
+                HStack(spacing:8) { symbol("plus",nil,16); text("Add exercise",17,.medium) }
+                    .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
             }
             primary("View progress") {
                 metric = 0
@@ -284,6 +301,115 @@ extension GymLog {
             #endif
         }
     }
+    // MARK: Editing a finished workout
+
+    // The set that the steppers and the keypad change: one from a finished workout, or the next one to log.
+    var working: Entry {
+        get {
+            guard let past, inPastWorkout(past.key) else { return draft }
+            let rows = book.history[sessionIndex].entries(past.key)
+            return rows.indices.contains(past.index) ? rows[past.index] : draft
+        }
+        nonmutating set {
+            guard let past else { draft = newValue; return }
+            guard inPastWorkout(past.key), book.history[sessionIndex].entries(past.key).indices.contains(past.index) else { return }
+            book.history[sessionIndex].sets[past.key]?[past.index] = newValue
+        }
+    }
+    func inPastWorkout(_ key: String) -> Bool {
+        root == "Details" && book.history.indices.contains(sessionIndex) && !book.history[sessionIndex].entries(key).isEmpty
+    }
+    func openPastSet(_ key: String, _ index: Int) {
+        let same = past?.key == key && past?.index == index
+        closePastSet()
+        if !same { past = PastSet(key:key,index:index,before:book.history[sessionIndex],change:"Set \(index+1) changed") }
+    }
+    // Changes are already saved. Closing the set offers to undo them.
+    func closePastSet() {
+        guard let edit = past else { return }
+        past = nil
+        if book.history.indices.contains(sessionIndex), book.history[sessionIndex].sets != edit.before.sets {
+            undo = PastUndo(change:edit.change,before:edit.before)
+        }
+    }
+    func addPastSet(_ key: String) {
+        closePastSet()
+        guard book.history.indices.contains(sessionIndex) else { return }
+        let before = book.history[sessionIndex]
+        let index = before.entries(key).count
+        book.history[sessionIndex].add(book.extraSet(key,in:sessionIndex),to:key)
+        past = PastSet(key:key,index:index,before:before,change:index == 0 ? book.lift(key).name + " added" : "Set \(index+1) added")
+    }
+    func removePastSet() {
+        guard let edit = past, book.history.indices.contains(sessionIndex) else { return }
+        // A workout without sets has nothing to show, so its last set goes with it.
+        if book.history[sessionIndex].count == 1 { go("Delete"); return }
+        book.history[sessionIndex].removeSet(edit.key,edit.index)
+        let gone = book.history[sessionIndex].entries(edit.key).isEmpty
+        past?.change = gone ? book.lift(edit.key).name + " removed" : "Set \(edit.index+1) deleted"
+        closePastSet()
+    }
+    func undoPastChange() {
+        guard let last = undo, book.history.indices.contains(sessionIndex) else { return }
+        book.history[sessionIndex].lifts = last.before.lifts
+        book.history[sessionIndex].sets = last.before.sets
+        undo = nil
+    }
+    func pastRow(_ key: String, _ i: Int, _ entry: Entry, record: Bool) -> some View {
+        let open = past?.key == key && past?.index == i
+        return VStack(spacing:0) {
+            Button { withAnimation(spring) { openPastSet(key,i) } } label: {
+                HStack(spacing:10) {
+                    text("Set \(i+1)",16,.regular,muted)
+                    Spacer()
+                    text(book.label(entry),16,.regular,record ? red : ink)
+                    symbol("chevron.right",muted,14).rotationEffect(.degrees(open ? 90 : 0))
+                }.frame(minHeight:44).contentShape(Rectangle())
+            }.accessibilityLabel("Set \(i+1), " + book.label(entry) + (record ? ", new max weight" : ""))
+                .accessibilityHint(open ? "Closes this set" : "Edits this set")
+            if open {
+                VStack(spacing:8) {
+                    counter(true)
+                    counter(false)
+                    HStack(spacing:8) {
+                        quiet(book.history[sessionIndex].count == 1 ? "Delete workout" : "Delete set",red) { withAnimation(spring) { removePastSet() } }
+                        quiet("Done") { withAnimation(spring) { closePastSet() } }
+                    }
+                }.padding(14).background(surface).clipShape(RoundedRectangle(cornerRadius:32,style:.continuous))
+                    .padding(.top,4).padding(.bottom,10).id("edit")
+                    .transition(.opacity.combined(with:.move(edge:.top)))
+            }
+        }.clipped()
+    }
+    @ViewBuilder var undoBar: some View {
+        if let undo, past == nil {
+            let bar = HStack(spacing:14) {
+                text(undo.change)
+                Button { withAnimation(spring) { undoPastChange() } } label: {
+                    text("Undo",15,.medium).frame(minHeight:44).contentShape(Rectangle())
+                }
+            }.padding(.horizontal,20)
+            #if os(iOS)
+            bar.glassEffect(.regular.interactive(),in:.capsule).padding(.bottom,8).transition(.opacity)
+            #else
+            bar.background(surface).clipShape(Capsule())
+            #endif
+        }
+    }
+    #if os(iOS)
+    var pastWorkout: some View {
+        ScrollViewReader { proxy in
+            screen("Workout details") { details }
+                .toolbarTitleDisplayMode(.inline)
+                .safeAreaInset(edge:.bottom) { undoBar }
+                .onChange(of:past.map { $0.key + " " + String($0.index) }) { _, open in
+                    guard open != nil else { return }
+                    // The steppers have to be on screen before the page can scroll to them.
+                    Task { @MainActor in withAnimation(spring) { proxy.scrollTo("edit") } }
+                }
+        }
+    }
+    #endif
     func deleteSession() {
         book.delete(sessionIndex)
         savedIndex = -1

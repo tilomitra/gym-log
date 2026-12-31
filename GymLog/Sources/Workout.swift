@@ -73,6 +73,9 @@ extension GymLog {
         if !adding {
             selected = key
             go("Progress")
+        } else if root == "Details" {
+            addPastSet(key)
+            go("Details")
         } else if book.active == nil {
             place(key)
         } else if let i = active.lifts.firstIndex(of:key) {
@@ -98,7 +101,7 @@ extension GymLog {
         TextField("Find an exercise",text:$search).padding(14).background(surface).cornerRadius(20)
         #endif
         VStack(spacing:4) {
-            ForEach(book.all.filter { $0.matches(search) },id:\.id) { item in
+            ForEach(book.all.filter { $0.matches(search) && !(adding && inPastWorkout($0.id)) },id:\.id) { item in
                 liftRow(item.id,item.equipment + " · " + item.muscle) { pick(item.id) }
             }
         }
@@ -280,7 +283,7 @@ extension GymLog {
     }
     func counter(_ weight: Bool) -> some View {
         let label = weight ? "Weight" : "Reps"
-        let shown = weight ? book.show(draft.pounds) : String(draft.reps)
+        let shown = weight ? book.show(working.pounds) : String(working.reps)
         return HStack {
             adjust(weight,-1)
             Button {
@@ -290,7 +293,7 @@ extension GymLog {
             } label: {
                 HStack(alignment:.firstTextBaseline,spacing:7) {
                     figure(shown,46)
-                    text(weight ? book.unit : draft.reps == 1 ? "rep" : "reps",16,.regular,muted)
+                    text(weight ? book.unit : working.reps == 1 ? "rep" : "reps",16,.regular,muted)
                 }.frame(maxWidth:.infinity).frame(height:52).contentShape(Rectangle())
             }.accessibilityLabel("Enter "+label.lowercased()+", "+shown)
             adjust(weight,1)
@@ -301,15 +304,15 @@ extension GymLog {
             withAnimation(spring) {
                 if weight {
                     let increment = book.kg ? 2.5 : 5.0
-                    draft.pounds = min(9999,max(0,draft.pounds*book.scale+Double(sign)*increment))/book.scale
-                } else { draft.reps = min(999,max(1,draft.reps+sign)) }
+                    working.pounds = min(9999,max(0,working.pounds*book.scale+Double(sign)*increment))/book.scale
+                } else { working.reps = min(999,max(1,working.reps+sign)) }
             }
         }
     }
     @ViewBuilder var keypad: some View {
         let isWeight = field == "Weight"
-        header(isWeight ? "Weight (\(book.unit))" : field) { go("Workout") }
-        text(value.isEmpty ? (isWeight ? book.show(draft.pounds) : String(draft.reps)) : value,54,.regular,value.isEmpty ? muted : ink)
+        header(isWeight ? "Weight (\(book.unit))" : field) { go(root) }
+        text(value.isEmpty ? (isWeight ? book.show(working.pounds) : String(working.reps)) : value,54,.regular,value.isEmpty ? muted : ink)
             .frame(maxWidth:.infinity,minHeight:64)
         VStack(spacing:8) { ForEach(0..<4,id:\.self) { row in
             HStack(spacing:8) {
@@ -320,9 +323,9 @@ extension GymLog {
         } }
         if !error.isEmpty { text(error,14,.regular,red) }
         primary("Done") {
-            if value.isEmpty { go("Workout") }
-            else if isWeight, let v = Double(value), v >= 0 && v <= 9999 { draft.pounds = v / book.scale; go("Workout") }
-            else if !isWeight, let v = Int(value), (1...999).contains(v) { draft.reps = v; go("Workout") }
+            if value.isEmpty { go(root) }
+            else if isWeight, let v = Double(value), v >= 0 && v <= 9999 { working.pounds = v / book.scale; go(root) }
+            else if !isWeight, let v = Int(value), (1...999).contains(v) { working.reps = v; go(root) }
             else { error = isWeight ? "Enter a weight from 0 to 9,999." : "Enter 1 to 999 reps." }
         }
     }

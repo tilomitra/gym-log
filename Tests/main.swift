@@ -283,6 +283,32 @@ let fourth = now.addingTimeInterval(86400*4)
 precondition(split.status("Lower",fourth) == "Last trained 3 days ago.")
 precondition(split.status("Upper",fourth) == "You trained pull muscles yesterday.")
 precondition(blank.status("Pull",now) == "Not trained yet.")
+// Editing a finished workout. Records and history follow the corrected sets.
+var typo = Logbook()
+typo.history = [finished("Lower",["leg"],0),finished("Lower",["leg","ham"],2)]
+typo.history[1].sets["leg"]?[1].pounds = 900
+precondition(typo.improvements(1) == ["leg"] && typo.best("leg") == 900)
+typo.history[1].sets["leg"]?[1].pounds = 90
+precondition(typo.improvements(1).isEmpty && typo.best("leg") == 90)
+typo.history[1].removeSet("leg",3)
+precondition(typo.history[1].count == 6)
+typo.history[1].removeSet("leg",0)
+precondition(typo.history[1].entries("leg").count == 2 && typo.history[1].lifts == ["leg","ham"])
+typo.history[1].removeSet("leg",0)
+typo.history[1].removeSet("leg",0)
+precondition(typo.history[1].lifts == ["ham"] && typo.history[1].sets["leg"] == nil)
+// An added set repeats the one before it, or starts from an earlier workout, never from a later one if it can help it.
+typo.history[0].sets["leg"] = [heavy]
+typo.history.append(finished("Lower",["leg","calf"],4))
+precondition(typo.extraSet("leg",in:1) == heavy && typo.extraSet("calf",in:1) == light)
+precondition(typo.extraSet("curl",in:1) == Entry(pounds:0,reps:10))
+typo.history[1].add(heavy,to:"leg")
+precondition(typo.history[1].lifts == ["ham","leg"] && typo.extraSet("leg",in:1) == heavy)
+// A planned exercise that was skipped moves to the end when it gets its first set.
+var skipped = Workout(name:"Push",lifts:["chest","dip"],started:now)
+skipped.sets["dip"] = [light]
+skipped.add(light,to:"chest")
+precondition(skipped.lifts == ["dip","chest"] && skipped.count == 2)
 // Apple Health gets only workouts finished while the setting is on, each once, and hears about deletions.
 precondition(old.health == nil && old.healthRemovals == nil && old.healthQueue.isEmpty)
 var synced = Logbook()

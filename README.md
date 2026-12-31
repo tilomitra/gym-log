@@ -25,6 +25,7 @@ Log a set in one tap, rest, and see what you lifted last time.
 - **A workout for any day.** Pick Full body, Upper, Lower, Push or Pull and get a complete workout at once, led by the muscles you rested longest. Change its length, shuffle it, swap any exercise, choose your own muscles, or start from an empty list.
 - **26 exercises, all animated.** Machines, dumbbells and the main barbell lifts. Each has a looping 3D demonstration, three technique cues and room for your setup notes. Add custom exercises for anything else.
 - **Records.** A new max weight turns red as soon as you log it, and again in the workout recap.
+- **Fix mistakes later.** Tap any set in a past workout to correct it. Add or delete sets and exercises, and undo the last change.
 - **Pounds or kilograms, light or dark.** Switch either at any time.
 - **Apple Health, if you want it.** Turn on **Save to Apple Health** in Settings to save the time and length of each finished workout there. Gym Log never reads your health data.
 - **Private by design.** No account, network access, analytics or ads. Your sets and weights stay on your iPhone.
