@@ -122,13 +122,38 @@ struct Logbook: Codable, Equatable {
         history.filter { Calendar.current.isDate($0.started,inSameDayAs:date) }.count
     }
     static let key = "gym-log.book.1"
-    static func load() -> Logbook {
-        guard let data = UserDefaults.standard.data(forKey:key) else { return Logbook() }
-        return (try? JSONDecoder().decode(Logbook.self,from:data)) ?? Logbook()
+    // Never drops a log it cannot read: the next save would replace it, so a copy is set aside first.
+    static func load(from store: UserDefaults = .standard) -> Logbook {
+        let data = store.data(forKey:key)
+        let saved = data.flatMap { try? JSONDecoder().decode(Logbook.self,from:$0) }
+        var kept = unread(in:store)
+        if let data, saved == nil, !kept.contains(data) {
+            kept.append(data)
+            store.set(kept,forKey:unreadKey)
+        }
+        var book = saved ?? Logbook()
+        // A later version may be able to read a copy again. Put it back before letting go of it.
+        let readable = kept.compactMap { try? JSONDecoder().decode(Logbook.self,from:$0) }
+        guard !readable.isEmpty else { return book }
+        for old in readable.reversed() { book.restore(old) }
+        guard let merged = try? JSONEncoder().encode(book) else { return book }
+        store.set(merged,forKey:key)
+        let rest = kept.filter { (try? JSONDecoder().decode(Logbook.self,from:$0)) == nil }
+        if rest.isEmpty { store.removeObject(forKey:unreadKey) } else { store.set(rest,forKey:unreadKey) }
+        return book
     }
-    func save() {
+    static let unreadKey = key + ".unread"
+    static func unread(in store: UserDefaults = .standard) -> [Data] {
+        store.array(forKey:unreadKey) as? [Data] ?? []
+    }
+    // True until the first save after a failed read.
+    static func isUnreadable(in store: UserDefaults = .standard) -> Bool {
+        guard let data = store.data(forKey:key) else { return false }
+        return (try? JSONDecoder().decode(Logbook.self,from:data)) == nil
+    }
+    func save(to store: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data,forKey:Self.key)
+            store.set(data,forKey:Self.key)
             #if os(iOS)
             UserDefaults(suiteName:Self.group)?.set(data,forKey:Self.key)
             #endif
@@ -139,6 +164,41 @@ struct Logbook: Codable, Equatable {
     static func shared() -> Logbook {
         guard let data = UserDefaults(suiteName:group)?.data(forKey:key) else { return Logbook() }
         return (try? JSONDecoder().decode(Logbook.self,from:data)) ?? Logbook()
+    }
+}
+
+extension Logbook {
+    // Adds an older log to this one. This log wins where both have a value.
+    mutating func restore(_ old: Logbook) {
+        // Both logs number their custom exercises from zero, so match them by name.
+        var ids = [String:String]()
+        for item in old.custom {
+            if let same = custom.first(where:{ $0.name.lowercased() == item.name.lowercased() }) {
+                ids[item.id] = same.id
+            } else {
+                let id = "custom" + String(custom.count)
+                ids[item.id] = id
+                custom.append(Lift(id,item.name,item.muscle,item.cues))
+            }
+        }
+        func renamed(_ workout: Workout) -> Workout {
+            var copy = workout
+            copy.lifts = workout.lifts.map { ids[$0] ?? $0 }
+            copy.sets = Dictionary(workout.sets.map { (ids[$0.key] ?? $0.key,$0.value) },uniquingKeysWith:{ $0 + $1 })
+            return copy
+        }
+        let known = history
+        history += old.history.map(renamed).filter { !known.contains($0) }
+        history.sort { $0.started < $1.started }
+        if active == nil { active = old.active.map(renamed) }
+        for (id, note) in old.notes where (notes[ids[id] ?? id] ?? "").isEmpty { notes[ids[id] ?? id] = note }
+        // Settings that were not changed since go back to what they were.
+        let fresh = Logbook()
+        if appearance == fresh.appearance { appearance = old.appearance }
+        if kg == fresh.kg { kg = old.kg }
+        if rest == fresh.rest { rest = old.rest }
+        if goal == fresh.goal { goal = old.goal }
+        if female == nil { female = old.female }
     }
 }
 
