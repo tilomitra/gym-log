@@ -14,7 +14,7 @@ Log a set in one tap, rest, and see what you lifted last time.
 
 [Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Contributing](#contributing)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with the next workout, this week’s workouts and the exercise list"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of leg press, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with a suggested Lower workout, the focus choices above it and its exercises below"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of back squat, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
 
 </div>
 
@@ -27,7 +27,8 @@ Log a set in one tap, rest, and see what you lifted last time.
 - **Records.** A new max weight turns red as soon as you log it, and again in the workout recap.
 - **Fix mistakes later.** Tap any set in a past workout to correct it. Add or delete sets and exercises, and undo the last change.
 - **Pounds or kilograms, light or dark.** Switch either at any time.
-- **Private by design.** No account, network access, analytics or ads. Your log stays on your iPhone.
+- **Apple Health, if you want it.** Turn on **Save to Apple Health** in Settings to save the time and length of each finished workout there. Gym Log never reads your health data.
+- **Private by design.** No account, network access, analytics or ads. Your sets and weights stay on your iPhone.
 
 ### See your progress
 

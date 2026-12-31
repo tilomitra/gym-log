@@ -309,4 +309,50 @@ var skipped = Workout(name:"Push",lifts:["chest","dip"],started:now)
 skipped.sets["dip"] = [light]
 skipped.add(light,to:"chest")
 precondition(skipped.lifts == ["dip","chest"] && skipped.count == 2)
+// Apple Health gets only workouts finished while the setting is on, each once, and hears about deletions.
+precondition(old.health == nil && old.healthRemovals == nil && old.healthQueue.isEmpty)
+var synced = Logbook()
+synced.finish(visit)
+precondition(synced.history.count == 1 && synced.history[0].healthID == nil)
+synced.health = true
+precondition(synced.healthQueue.isEmpty)
+synced.finish(visit)
+synced.finish(visit)
+let ids = synced.healthQueue.compactMap { $0.healthID }
+precondition(ids.count == 2 && ids[0] != ids[1])
+synced.healthSaved(ids[0])
+precondition(synced.healthQueue.map { $0.healthID } == [ids[1]])
+let kept = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(synced))
+precondition(kept == synced)
+// A restored log keeps the setting, what is waiting and what already arrived, without doubling a workout.
+var before = synced
+before.healthRemovals = ["gone"]
+var regained = Logbook()
+regained.restore(before)
+precondition(regained.health == true && regained.healthRemovals == ["gone"])
+precondition(regained.healthQueue.map { $0.healthID } == [ids[1]])
+before.healthSaved(ids[1])
+before.healthRemovals = ["gone","later"]
+regained.restore(before)
+precondition(regained.history.filter { $0.healthID == ids[1] }.count == 1)
+precondition(regained.healthRemovals == ["gone","later"])
+var refused = Logbook()
+refused.health = false
+refused.restore(before)
+precondition(refused.health == false)
+synced.health = false
+precondition(synced.healthQueue.isEmpty)
+synced.delete(0)
+precondition(synced.healthRemovals == nil)
+synced.delete(1)
+synced.delete(0)
+synced.delete(5)
+precondition(synced.history.isEmpty && synced.healthRemovals == [ids[1],ids[0]])
+// A save that ends after the deletion must not bring the workout back.
+synced.healthSaved(ids[1])
+precondition(synced.history.isEmpty)
+synced.healthRemoved(ids[1])
+precondition(synced.healthRemovals == [ids[0]])
+synced.healthRemoved(ids[0])
+precondition(synced.healthRemovals == nil)
 print("Workout, rest, progression and persistence checks passed")

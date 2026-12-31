@@ -27,13 +27,16 @@ class SigningTests(unittest.TestCase):
             "ExpirationDate": datetime.datetime(2099, 1, 1),
             "Entitlements": {"application-identifier": self.team + "." + self.app,
                              "beta-reports-active": True, "get-task-allow": False,
-                             "com.apple.security.application-groups": [signing.GROUP]},
+                             "com.apple.security.application-groups": [signing.GROUP],
+                             "com.apple.developer.healthkit": True},
         }
 
     def test_export(self):
+        # Only the app uses HealthKit.
+        without_health = {k: v for k, v in self.profile["Entitlements"].items() if k != "com.apple.developer.healthkit"}
         widget_uuid = self.uuid.replace("A", "B")
         widget = dict(self.profile, UUID=widget_uuid, Entitlements=dict(
-            self.profile["Entitlements"], **{"application-identifier": self.team + "." + self.widget}))
+            without_health, **{"application-identifier": self.team + "." + self.widget}))
         app_profile = signing.validate(self.profile, self.app)
         widget_profile = signing.validate(widget, self.widget)
         options = signing.options(*signing.pair(app_profile, widget_profile))
@@ -53,7 +56,8 @@ class SigningTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 signing.validate(dict(self.profile, **changes), self.app)
         for changes in [{"application-identifier": self.team + ".other.app"},
-                        {"get-task-allow": True}, {"com.apple.security.application-groups": []}, {"beta-reports-active": False}]:
+                        {"get-task-allow": True}, {"com.apple.security.application-groups": []},
+                        {"com.apple.developer.healthkit": False}, {"beta-reports-active": False}]:
             with self.assertRaises(ValueError):
                 signing.validate(dict(self.profile, Entitlements=dict(self.profile["Entitlements"], **changes)), self.app)
 

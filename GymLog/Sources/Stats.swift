@@ -295,7 +295,7 @@ extension GymLog {
             quiet("Delete workout",red) { go("Delete") }
                 .confirmationDialog("Delete this workout?",isPresented:Binding(get:{ page == "Delete" },set:{ if !$0 && page == "Delete" { page = root } }),titleVisibility:.visible) {
                     Button("Delete workout",role:.destructive) { deleteSession() }
-                } message: { Text("This removes the session and its sets from history and progress.") }
+                } message: { Text("This removes the session and its sets from history and progress" + (session.healthID == nil ? "." : ", and from Apple Health.")) }
             #else
             quiet("Delete workout",red) { go("Delete") }
             #endif
@@ -411,9 +411,12 @@ extension GymLog {
     }
     #endif
     func deleteSession() {
-        if book.history.indices.contains(sessionIndex) { book.history.remove(at:sessionIndex) }
+        book.delete(sessionIndex)
         savedIndex = -1
         go(tab)
+        #if os(iOS)
+        syncHealth()
+        #endif
     }
     func discard() {
         book.active = nil
@@ -425,12 +428,15 @@ extension GymLog {
         guard session.count > 0 else { return }
         session.ended = Date()
         session.startRest(0,at:Date())
-        book.history.append(session)
+        book.finish(session)
         sessionIndex = book.history.count-1
         savedIndex = sessionIndex
         go("Summary")
         book.active = nil
         suggest()
+        #if os(iOS)
+        syncHealth()
+        #endif
     }
     @ViewBuilder var confirmation: some View {
         #if os(iOS)
