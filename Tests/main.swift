@@ -68,21 +68,17 @@ precondition(mixed.improvements(1).isEmpty)
 baseline.sets["chest"] = [Entry(pounds:equivalent+2.5/mixed.scale,reps:10)]
 mixed.history.append(baseline)
 precondition(mixed.improvements(2) == ["chest"])
-// Adding library-only lifts must not reorder the existing routines.
 precondition(Set(library.map { $0.id }).count == library.count)
-precondition(plans.map { plan in plan.map { library[$0].id } } == [
-    ["chest","hack","row","ham","shoulder","curl","crunch"],
-    ["leg","lat","incline","hip","dip","fly","calf"], []
-])
 let additions = ["hack","rdl","extension","bench","lateral","hammer"]
 var expandedBook = Logbook()
 func results(_ query: String) -> [String] {
     expandedBook.all.filter { $0.matches(query) }.map { $0.id }
 }
-precondition(results("  RDL ") == ["rdl"] && results("deadlift barbell") == ["rdl"])
+precondition(results("  RDL ") == ["rdl"] && results("deadlift barbell") == ["rdl","deadlift"])
 precondition(results("machine quads") == ["hack","extension"])
 precondition(results("legs").contains("rdl"))
-precondition(results("dumbbell") == ["curl","fly","bench","lateral","hammer"])
+precondition(results("dumbbell") == ["curl","fly","bench","lateral","hammer","chestrow","split"])
+precondition(results("barbell").count == 6 && library.allSatisfy { $0.cues.count == 3 })
 precondition(results("   ").count == library.count)
 var extraSession = Workout(name:"Open",lifts:additions,started:now)
 for key in additions {
@@ -101,8 +97,8 @@ for key in additions {
     precondition(decodedBook.suggestion(key,0) == heavy)
 }
 // A full routine should advance exactly once per three sets, including after a rest.
-for (planIndex, indices) in plans.prefix(2).enumerated() {
-    var full = Workout(name:routines[planIndex],lifts:indices.map { library[$0].id },started:now)
+for focus in ["Full body","Upper"] {
+    var full = Workout(name:focus,lifts:Logbook().plan(focus).lifts,started:now)
     for index in full.lifts.indices {
         precondition(full.position == index)
         let key = full.current
@@ -142,8 +138,8 @@ customLog.history = [open]
 let restored = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(customLog))
 precondition(restored == customLog && restored.coverage(now) == ["Other":1])
 precondition(restored.record("custom0")?.1 == heavy)
-// Widgets show the lift after the current rest and alternate the two planned routines.
-var upcoming = Workout(name:routines[0],lifts:["chest","leg"],started:now)
+// Widgets show the lift after the current rest.
+var upcoming = Workout(name:"Full Body A",lifts:["chest","leg"],started:now)
 precondition(upcoming.upNext == 0)
 upcoming.sets["chest"] = [light,light,light]
 precondition(upcoming.upNext == 0)
@@ -155,10 +151,89 @@ upcoming.restTarget = nil
 upcoming.sets["leg"] = [light,light,light]
 precondition(upcoming.upNext == nil)
 precondition(Workout(name:"Open",lifts:[]).upNext == nil)
-var rotation = Logbook()
-precondition(rotation.nextRoutine == 0)
-for (name, next) in [(routines[0],1),("Open",1),(routines[1],0),("Open",0)] {
-    rotation.history.append(Workout(name:name,lifts:["chest"],started:now))
-    precondition(rotation.nextRoutine == next)
+
+// Generated workouts. Every focus fills its usual size without repeats, and only from its own muscles.
+let blank = Logbook()
+let sizes = ["Full body":7,"Upper":7,"Lower":5,"Push":5,"Pull":5,"Open":0]
+let allowed = [
+    "Push":["Chest","Shoulders","Triceps"], "Pull":["Back","Biceps","Rear delts"],
+    "Lower":["Legs","Glutes","Hamstrings","Quads","Calves"]
+]
+for (focus, size) in sizes {
+    var plan = blank.plan(focus)
+    precondition(plan.items.count == size && Set(plan.lifts).count == size)
+    precondition(blank.longer(blank.plan("Open")) == nil)
+    // Growing to the limit uses each exercise once, then stops.
+    while let next = blank.longer(plan) { plan = next }
+    precondition(Set(plan.lifts).count == plan.items.count)
+    precondition(plan.lifts.allSatisfy { library.map { $0.id }.contains($0) })
+    if let muscles = allowed[focus] {
+        precondition(plan.lifts.allSatisfy { muscles.contains(blank.lift($0).muscle) })
+    }
+    while let next = blank.shorter(plan) { plan = next }
+    precondition(focus == "Open" || plan.items.count == 2)
 }
+// Someone new starts on machines, and no plan asks for more than two barbell lifts.
+precondition(blank.plan("Push").lifts == ["chest","shoulder","incline","lateral","dip"])
+precondition(blank.plan("Lower").lifts == ["leg","hip","ham","extension","calf"])
+for focus in sizes.keys where focus != "Open" {
+    var plan = blank.plan(focus)
+    var seen = Set(plan.lifts)
+    for _ in 0..<12 {
+        guard let next = blank.shuffled(plan) else { break }
+        precondition(Set(next.lifts) != Set(plan.lifts) && next.items.count == plan.items.count)
+        precondition(next.lifts.filter { blank.lift($0).equipment == "Barbell" }.count <= 2)
+        plan = next
+        seen.formUnion(plan.lifts)
+    }
+    precondition(seen.count > sizes[focus]!)
+}
+// The exercise done longest ago comes first, and one never done comes before that.
+func finished(_ name: String, _ lifts: [String], _ day: Double) -> Workout {
+    var done = Workout(name:name,lifts:lifts,started:now.addingTimeInterval(86400*day))
+    for key in lifts { done.sets[key] = [light,light,light] }
+    return done
+}
+var varied = Logbook()
+varied.history = [finished("Push",["bench","barbench"],0),finished("Push",["chest","incline"],3)]
+precondition(varied.plan("Push").lifts.first == "bench")
+varied.history.removeFirst()
+precondition(varied.plan("Push").lifts.first == "bench" && varied.plan("Push").lifts.contains("barbench"))
+// Shuffle and length changes keep an exercise chosen by hand in its place.
+var picky = blank.plan("Push")
+picky.items[1] = Planned(id:"overhead",slot:1,mine:true)
+picky.items.append(Planned(id:"crunch",mine:true))
+for _ in 0..<6 {
+    picky = blank.shuffled(picky)!
+    precondition(picky.lifts[1] == "overhead" && picky.lifts.last == "crunch" && picky.items.count == 6)
+}
+while let next = blank.shorter(picky) { picky = next }
+precondition(picky.lifts == ["overhead","crunch"])
+// Removing an exercise frees its place for a longer workout.
+var gap = blank.plan("Pull")
+gap.items.remove(at:0)
+precondition(blank.longer(gap)?.items.last?.slot == 0)
+// Picked muscles keep the screen's order, cover every group and leave core for last.
+let mix = blank.plan("Muscles",muscles:["Core","Chest"])
+precondition(mix.title == "Chest and Core" && mix.lifts == ["chest","incline","bench","crunch"])
+precondition(planSize(["Core"]) == 1 && planSize(muscleGroups) == 7 && planSize([]) == 0)
+let everything = blank.plan("Muscles",muscles:muscleGroups)
+precondition(everything.title == "6 muscle groups" && everything.lifts.last == "crunch")
+precondition(Set(everything.lifts.map { blank.lift($0).group }) == Set(muscleGroups))
+precondition(blank.minutes(7) == 45 && blank.minutes(5) == 30)
+// The suggestion follows the muscles rested longest, whatever the workouts were called.
+precondition(blank.suggestedFocus == "Full body")
+var split = Logbook()
+split.history = [finished("Full Body A",["chest","hack","row"],0)]
+precondition(split.suggestedFocus == "Full body")
+split.history.append(finished("Lower",["leg"],1))
+precondition(split.suggestedFocus == "Upper")
+split.history.append(finished("Push",["chest"],2))
+precondition(split.suggestedFocus == "Pull")
+split.history.append(finished("Pull",["lat"],3))
+precondition(split.suggestedFocus == "Lower")
+let fourth = now.addingTimeInterval(86400*4)
+precondition(split.status("Lower",fourth) == "Last trained 3 days ago.")
+precondition(split.status("Upper",fourth) == "You trained pull muscles yesterday.")
+precondition(blank.status("Pull",now) == "Not trained yet.")
 print("Workout, rest, progression and persistence checks passed")

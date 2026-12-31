@@ -5,9 +5,9 @@ import UIKit
 #endif
 
 extension GymLog {
-    func begin(_ keys:[String]) {
-        guard !keys.isEmpty, book.active == nil else { return }
-        book.active = Workout(name:routines[routine],lifts:keys)
+    func begin() {
+        guard !plan.items.isEmpty, book.active == nil else { return }
+        book.active = Workout(name:plan.focus == "Open" ? "Open" : plan.title,lifts:plan.lifts)
         select(0)
     }
     func select(_ index:Int) {
@@ -74,7 +74,7 @@ extension GymLog {
             selected = key
             go("Progress")
         } else if book.active == nil {
-            begin([key])
+            place(key)
         } else if let i = active.lifts.firstIndex(of:key) {
             switchLift(i)
         } else {
