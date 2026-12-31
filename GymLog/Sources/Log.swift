@@ -342,7 +342,11 @@ private func slots(_ focus: String, _ muscles: [String]) -> [[String]] {
     // One place from each group in turn, so every group gets its main lift first.
     let lists = muscles.map { places[$0] ?? [] }
     let longest = lists.map { $0.count }.max() ?? 0
-    return (0..<longest).flatMap { i in lists.compactMap { i < $0.count ? $0[i] : nil } }
+    var result = [[String]]()
+    for i in 0..<longest {
+        for list in lists where i < list.count { result.append(list[i]) }
+    }
+    return result
 }
 func planSize(_ muscles: [String]) -> Int {
     min(7,max(4,muscles.count*2),slots("Muscles",muscles).count)
@@ -360,9 +364,11 @@ extension Logbook {
             if !lighter.isEmpty { free = lighter }
         }
         guard !free.isEmpty else { return nil }
-        let order = free.enumerated().map { (index:$0.offset,id:$0.element,date:lastDone($0.element) ?? .distantPast) }
-            .sorted { $0.date == $1.date ? $0.index < $1.index : $0.date < $1.date }
-        return order[turn % order.count].id
+        let dates: [Date] = free.map { lastDone($0) ?? Date.distantPast }
+        let order: [Int] = free.indices.sorted { a, b in
+            dates[a] == dates[b] ? a < b : dates[a] < dates[b]
+        }
+        return free[order[turn % order.count]]
     }
     private func fill(_ slots: [[String]], _ count: Int, _ turn: Int, keeping mine: [Planned]) -> [Planned] {
         var items = [Planned]()
@@ -385,8 +391,10 @@ extension Logbook {
         if focus == "Muscles" {
             // Groups take turns above, so bring the big lifts back to the front and leave core for last.
             let big = Set(presses + pulls + squats + hinges + overheads)
-            let rank = { (id: String) in big.contains(id) ? 0 : id == "crunch" ? 2 : 1 }
-            items = (0...2).flatMap { level in items.filter { rank($0.id) == level } }
+            let main = items.filter { big.contains($0.id) }
+            let core = items.filter { $0.id == "crunch" }
+            let small = items.filter { !big.contains($0.id) && $0.id != "crunch" }
+            items = main + small + core
         }
         return Plan(focus:focus,muscles:ordered,items:items)
     }
@@ -427,7 +435,9 @@ extension Logbook {
     }
     // Three sets each, with about 38 seconds of work per set.
     func minutes(_ count: Int) -> Int {
-        max(5,Int((Double(count*3*(rest+38))/300).rounded())*5)
+        let seconds = Double(count * 3 * (rest + 38))
+        let fives = Int((seconds / 300).rounded())
+        return max(5,fives * 5)
     }
 
     private func lastTrained(_ muscles: [String]) -> Date {
@@ -447,7 +457,8 @@ extension Logbook {
     var suggestedPlan: Plan { plan(suggestedFocus) }
     func status(_ focus: String, _ now: Date) -> String {
         let names = focus == "Full body" ? ["Push","Pull","Lower"] : focus == "Upper" ? ["Push","Pull"] : [focus]
-        let trained = parts.filter { names.contains($0.name) }.map { (words:$0.words,day:lastTrained($0.muscles)) }
+        let trained: [(words: String, day: Date)] = parts.filter { names.contains($0.name) }
+            .map { (words:$0.words,day:lastTrained($0.muscles)) }
         guard let latest = trained.map({ $0.day }).max(), latest > .distantPast else {
             return focus == "Full body" ? "Every muscle group in one workout." : "Not trained yet."
         }
