@@ -272,6 +272,22 @@ extension Workout {
         let index = resting ? restTarget ?? nextPosition : position
         return index.flatMap { lifts.indices.contains($0) ? $0 : nil }
     }
+    // Edits to a finished workout. An exercise is there only while it has sets.
+    mutating func add(_ entry: Entry, to key: String) {
+        if entries(key).isEmpty {
+            lifts.removeAll { $0 == key }
+            lifts.append(key)
+        }
+        sets[key,default:[]].append(entry)
+    }
+    mutating func removeSet(_ key: String, _ index: Int) {
+        guard entries(key).indices.contains(index) else { return }
+        sets[key]?.remove(at:index)
+        if entries(key).isEmpty {
+            sets[key] = nil
+            lifts.removeAll { $0 == key }
+        }
+    }
     func topSet(_ key: String) -> Entry? {
         entries(key).max { a,b in a.pounds == b.pounds ? a.reps < b.reps : a.pounds < b.pounds }
     }
@@ -310,6 +326,12 @@ extension Logbook {
     }
     func previousBest(_ key: String, before index: Int) -> Double? {
         history.prefix(max(0,index)).compactMap { $0.best(key) }.max()
+    }
+    // Where a set added to a finished workout starts: the set before it, or else the nearest earlier workout.
+    func extraSet(_ key: String, in index: Int) -> Entry {
+        guard history.indices.contains(index) else { return Entry(pounds:0,reps:10) }
+        let earlier = history.prefix(index).last { !$0.entries(key).isEmpty }?.entries(key).first
+        return history[index].entries(key).last ?? earlier ?? previous(key).first ?? Entry(pounds:0,reps:10)
     }
     // Converted weights can differ by a fraction of the smallest displayed unit.
     func beatsRecord(_ pounds: Double, previous: Double) -> Bool {

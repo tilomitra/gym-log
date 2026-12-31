@@ -63,6 +63,9 @@ struct GymLog: View {
     @State var date = Date()
     @Environment(\.scenePhase) var applicationPhase
     @State var savedIndex = -1
+    // The set open for editing in Workout details, and the way back from the last change there.
+    @State var past: PastSet?
+    @State var undo: PastUndo?
     @State var metric = 0
     @State var finishBack = "Workout"
     #if os(iOS)
@@ -119,6 +122,7 @@ struct GymLog: View {
         #endif
         if tabs.contains(target) { tab = target }
         if !isModal(target) { root = target }
+        if root != "Details" { past = nil; undo = nil }
         page = target
     }
 
@@ -217,7 +221,7 @@ struct GymLog: View {
                     get:{ root == "Details" && tab == key },
                     set:{ if !$0 && root == "Details" { go(tab) } }
                 )) {
-                    screen("Workout details") { details }.toolbarTitleDisplayMode(.inline)
+                    pastWorkout
                 }
         }
     }
