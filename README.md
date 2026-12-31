@@ -14,7 +14,7 @@ Log a set in one tap, rest, and see what you lifted last time.
 
 [Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Contributing](#contributing)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with the next workout, this week’s workouts and the exercise list"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of leg press, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/train-dark.png"><img src="screenshots/readme/train-light.png" width="30%" alt="Train tab with a suggested Lower workout, the focus choices above it and its exercises below"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/workout-dark.png"><img src="screenshots/readme/workout-light.png" width="30%" alt="Logging the third set of back squat, with the previous sets above the weight and rep steppers"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/rest-dark.png"><img src="screenshots/readme/rest-light.png" width="30%" alt="Rest timer after a new max weight, with the next exercise below"></picture>
 
 </div>
 
