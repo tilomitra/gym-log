@@ -298,6 +298,22 @@ synced.healthSaved(ids[0])
 precondition(synced.healthQueue.map { $0.healthID } == [ids[1]])
 let kept = try JSONDecoder().decode(Logbook.self,from:JSONEncoder().encode(synced))
 precondition(kept == synced)
+// A restored log keeps the setting, what is waiting and what already arrived, without doubling a workout.
+var before = synced
+before.healthRemovals = ["gone"]
+var regained = Logbook()
+regained.restore(before)
+precondition(regained.health == true && regained.healthRemovals == ["gone"])
+precondition(regained.healthQueue.map { $0.healthID } == [ids[1]])
+before.healthSaved(ids[1])
+before.healthRemovals = ["gone","later"]
+regained.restore(before)
+precondition(regained.history.filter { $0.healthID == ids[1] }.count == 1)
+precondition(regained.healthRemovals == ["gone","later"])
+var refused = Logbook()
+refused.health = false
+refused.restore(before)
+precondition(refused.health == false)
 synced.health = false
 precondition(synced.healthQueue.isEmpty)
 synced.delete(0)

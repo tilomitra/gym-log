@@ -195,7 +195,10 @@ extension Logbook {
             return copy
         }
         let known = history
-        history += old.history.map(renamed).filter { !known.contains($0) }
+        history += old.history.map(renamed).filter { item in
+            // The same workout can differ in whether it has reached Apple Health yet.
+            !known.contains { $0 == item || ($0.healthID != nil && $0.healthID == item.healthID) }
+        }
         history.sort { $0.started < $1.started }
         if active == nil { active = old.active.map(renamed) }
         for (id, note) in old.notes where (notes[ids[id] ?? id] ?? "").isEmpty { notes[ids[id] ?? id] = note }
@@ -206,6 +209,10 @@ extension Logbook {
         if rest == fresh.rest { rest = old.rest }
         if goal == fresh.goal { goal = old.goal }
         if female == nil { female = old.female }
+        if health == nil { health = old.health }
+        let waiting = healthRemovals ?? []
+        let removals = waiting + (old.healthRemovals ?? []).filter { !waiting.contains($0) }
+        healthRemovals = removals.isEmpty ? nil : removals
     }
 }
 
