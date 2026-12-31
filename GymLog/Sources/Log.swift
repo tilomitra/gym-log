@@ -8,8 +8,8 @@ struct Lift: Codable, Equatable {
     var equipment: String {
         guard !cues.isEmpty else { return "Custom" }
         switch id {
-        case "curl", "fly", "bench", "lateral", "hammer": return "Dumbbell"
-        case "rdl": return "Barbell"
+        case "curl", "fly", "bench", "lateral", "hammer", "chestrow", "split": return "Dumbbell"
+        case "rdl", "squat", "deadlift", "barbench", "bentrow", "overhead": return "Barbell"
         default: return "Machine"
         }
     }
@@ -52,10 +52,15 @@ let library: [Lift] = [
     Lift("extension","Leg extension","Quads",["Line up your knees with the pivot and rest the roller just above your ankles.","Keep your hips on the seat as you straighten your knees.","Pause briefly, then lower the pad with control."]),
     Lift("bench","Dumbbell bench press","Chest",["Lie on a flat bench with your feet planted and the dumbbells beside your chest.","Keep your wrists over your elbows as you press the weights up.","Lower slowly to a comfortable depth. Record one dumbbell’s weight."]),
     Lift("lateral","Lateral raise","Shoulders",["Stand tall with a dumbbell at each side and a slight bend in your elbows.","Raise your arms out to the sides to about shoulder height.","Lower without swinging. Record one dumbbell’s weight."]),
-    Lift("hammer","Hammer curl","Biceps",["Hold a dumbbell in each hand with your palms facing in.","Keep your elbows at your sides and curl the weights toward your shoulders.","Lower slowly without twisting your wrists. Record one dumbbell’s weight."])
+    Lift("hammer","Hammer curl","Biceps",["Hold a dumbbell in each hand with your palms facing in.","Keep your elbows at your sides and curl the weights toward your shoulders.","Lower slowly without twisting your wrists. Record one dumbbell’s weight."]),
+    Lift("squat","Back squat","Quads",["Rest the bar across your upper back, not your neck, and brace your trunk.","Sit down between your hips with your knees in line with your toes.","Drive through your whole foot to stand. Set the safety bars just below your lowest point."]),
+    Lift("deadlift","Deadlift","Glutes",["Stand with the bar over the middle of your feet and grip it just outside your legs.","Brace, keep your spine neutral and push the floor away with the bar close to your legs.","Stand tall without leaning back, then lower the bar the same way."]),
+    Lift("barbench","Barbell bench press","Chest",["Lie with your eyes under the bar, your feet planted and your shoulder blades pulled together.","Lower the bar to mid-chest with your wrists over your elbows.","Press up until your arms are straight. Use a spotter or safety bars for heavy sets."]),
+    Lift("bentrow","Barbell row","Back",["Hinge at your hips with soft knees and a neutral spine, and let the bar hang.","Pull the bar toward your lower ribs, leading with your elbows.","Lower with control and keep your trunk still."]),
+    Lift("chestrow","Chest-supported row","Back",["Lie face down on an incline bench with your feet on the floor and a dumbbell in each hand.","Pull your elbows back past your ribs without lifting your chest off the pad.","Lower until your arms are straight. Record one dumbbell’s weight."]),
+    Lift("overhead","Barbell overhead press","Shoulders",["Hold the bar at your collarbones with your hands just outside your shoulders.","Squeeze your glutes and press straight up, moving your head back to let the bar pass.","Finish with the bar over your shoulders, then lower it with control."]),
+    Lift("split","Dumbbell split squat","Quads",["Take a long step forward and rise onto the ball of your back foot, with a dumbbell in each hand.","Lower straight down until your back knee is just above the floor.","Push through your front foot to rise. Do all reps, then switch legs. Record one dumbbell’s weight."])
 ]
-let routines = ["Full Body A","Full Body B","Open"]
-let plans = [[0,13,2,3,4,5,6],[1,7,8,9,10,11,12],[]]
 
 struct Entry: Codable, Equatable {
     var pounds: Double
@@ -224,10 +229,6 @@ extension Lift {
 }
 
 extension Logbook {
-    // The planned routine that was not done last.
-    var nextRoutine: Int {
-        history.last { $0.name == routines[0] || $0.name == routines[1] }?.name == routines[0] ? 1 : 0
-    }
     func weeklyHistory(_ date: Date) -> [Workout] {
         guard let start = week(date).first,
               let end = Calendar.current.date(byAdding:.day,value:7,to:start) else { return [] }
@@ -280,4 +281,181 @@ func whole(_ value: Double) -> String {
         result.append(digit)
     }
     return result
+}
+
+// MARK: Generated workouts
+
+struct Planned: Equatable {
+    var id: String
+    // The place in the focus this fills. Nil for an exercise added by hand.
+    var slot: Int?
+    // Chosen by hand, so Shuffle leaves it alone.
+    var mine = false
+}
+struct Plan: Equatable {
+    var focus: String
+    // Only used when the focus is Muscles.
+    var muscles: [String] = []
+    var items: [Planned] = []
+    var turn = 0
+    var lifts: [String] { items.map { $0.id } }
+    var title: String {
+        if focus == "Open" { return "Open workout" }
+        if focus != "Muscles" { return focus }
+        return muscles.count > 2 ? String(muscles.count) + " muscle groups" : muscles.joined(separator:" and ")
+    }
+}
+
+let focuses = ["Full body","Upper","Lower","Push","Pull","Muscles","Open"]
+let muscleGroups = ["Chest","Back","Shoulders","Arms","Legs","Core"]
+
+// Each focus is a list of places to fill, big lifts first. Earlier exercises in a pool are
+// offered first to someone who has done none of them, so machines come before the barbell.
+private let presses = ["chest","incline","bench","barbench"]
+private let rows = ["row","chestrow","bentrow"]
+private let pulls = ["lat"] + rows
+private let squats = ["leg","hack","split","squat"]
+private let hinges = ["hip","rdl","deadlift"]
+private let overheads = ["shoulder","overhead"]
+private let curls = ["curl","hammer"]
+private let places: [String:[[String]]] = [
+    "Full body": [presses,squats,pulls,hinges,overheads + ["lateral"],curls + ["dip"],["crunch"],["ham","extension"],["calf"],pulls,presses],
+    "Upper": [presses,rows,overheads,["lat"],presses,curls,["dip"],["lateral"],["fly"],rows,curls,presses],
+    "Lower": [squats,hinges,["ham"],["extension"],["calf"],squats,hinges],
+    "Push": [presses,overheads,presses,["lateral"],["dip"],presses,overheads],
+    "Pull": [["lat"],rows,["fly"],curls,rows,curls,rows],
+    "Chest": [presses,presses,presses,presses],
+    "Back": [["lat"],rows,rows,rows],
+    "Shoulders": [overheads,["lateral"],["fly"],overheads],
+    "Arms": [curls,["dip"],curls],
+    "Legs": [squats,hinges,["ham"],["extension"],["calf"],squats,hinges],
+    "Core": [["crunch"]]
+]
+private let usual = ["Full body":7,"Upper":7,"Lower":5,"Push":5,"Pull":5]
+private let parts: [(name: String, words: String, muscles: [String])] = [
+    ("Push","push muscles",["Chest","Shoulders","Triceps"]),
+    ("Pull","pull muscles",["Back","Biceps","Rear delts"]),
+    ("Lower","legs",["Legs","Glutes","Hamstrings","Quads","Calves"])
+]
+private func slots(_ focus: String, _ muscles: [String]) -> [[String]] {
+    guard focus == "Muscles" else { return places[focus] ?? [] }
+    // One place from each group in turn, so every group gets its main lift first.
+    let lists = muscles.map { places[$0] ?? [] }
+    let longest = lists.map { $0.count }.max() ?? 0
+    return (0..<longest).flatMap { i in lists.compactMap { i < $0.count ? $0[i] : nil } }
+}
+func planSize(_ muscles: [String]) -> Int {
+    min(7,max(4,muscles.count*2),slots("Muscles",muscles).count)
+}
+
+extension Logbook {
+    func lastDone(_ id: String) -> Date? { history.last { !$0.entries(id).isEmpty }?.started }
+
+    // The exercise in the pool that was done longest ago. Later turns move down the list.
+    private func choose(_ pool: [String], _ used: [String], _ turn: Int) -> String? {
+        var free = pool.filter { !used.contains($0) }
+        // Two barbell lifts are enough setup for one workout when something else fits.
+        if used.filter({ lift($0).equipment == "Barbell" }).count >= 2 {
+            let lighter = free.filter { lift($0).equipment != "Barbell" }
+            if !lighter.isEmpty { free = lighter }
+        }
+        guard !free.isEmpty else { return nil }
+        let order = free.enumerated().map { (index:$0.offset,id:$0.element,date:lastDone($0.element) ?? .distantPast) }
+            .sorted { $0.date == $1.date ? $0.index < $1.index : $0.date < $1.date }
+        return order[turn % order.count].id
+    }
+    private func fill(_ slots: [[String]], _ count: Int, _ turn: Int, keeping mine: [Planned]) -> [Planned] {
+        var items = [Planned]()
+        var used = mine.map { $0.id }
+        var waiting = mine
+        for (slot, pool) in slots.enumerated() {
+            if let i = waiting.firstIndex(where:{ $0.slot == slot }) {
+                items.append(waiting.remove(at:i))
+            } else if items.count + waiting.count < count, let id = choose(pool,used,turn) {
+                used.append(id)
+                items.append(Planned(id:id,slot:slot))
+            }
+        }
+        return items + waiting
+    }
+    func plan(_ focus: String, muscles: [String] = []) -> Plan {
+        let ordered = muscleGroups.filter { muscles.contains($0) }
+        let count = focus == "Muscles" ? planSize(ordered) : usual[focus] ?? 0
+        var items = fill(slots(focus,ordered),count,0,keeping:[])
+        if focus == "Muscles" {
+            // Groups take turns above, so bring the big lifts back to the front and leave core for last.
+            let big = Set(presses + pulls + squats + hinges + overheads)
+            let rank = { (id: String) in big.contains(id) ? 0 : id == "crunch" ? 2 : 1 }
+            items = (0...2).flatMap { level in items.filter { rank($0.id) == level } }
+        }
+        return Plan(focus:focus,muscles:ordered,items:items)
+    }
+    // Nil when every exercise that fits is already in the workout.
+    func shuffled(_ plan: Plan) -> Plan? {
+        for turn in (plan.turn+1)...(plan.turn+12) {
+            let items = fill(slots(plan.focus,plan.muscles),plan.items.count,turn,keeping:plan.items.filter { $0.mine })
+            if Set(items.map { $0.id }) != Set(plan.lifts) {
+                return Plan(focus:plan.focus,muscles:plan.muscles,items:items,turn:turn)
+            }
+        }
+        return nil
+    }
+    func longer(_ plan: Plan) -> Plan? {
+        for (slot, pool) in slots(plan.focus,plan.muscles).enumerated() where !plan.items.contains(where:{ $0.slot == slot }) {
+            if let id = choose(pool,plan.lifts,plan.turn) {
+                var next = plan
+                next.items.append(Planned(id:id,slot:slot))
+                return next
+            }
+        }
+        return nil
+    }
+    // Drops a repeated muscle group first, so every group stays covered as long as possible.
+    func shorter(_ plan: Plan) -> Plan? {
+        guard plan.items.count > 2 else { return nil }
+        let groups = plan.lifts.map { lift($0).group }
+        let spare = plan.items.indices.filter { i in groups.filter { $0 == groups[i] }.count > 1 }
+        var next = plan
+        let drop = spare.last { !plan.items[$0].mine } ?? plan.items.lastIndex { !$0.mine } ?? plan.items.count-1
+        next.items.remove(at:drop)
+        return next
+    }
+    // Exercises for this focus that are not in the workout yet, main lifts first.
+    func fitting(_ plan: Plan) -> [String] {
+        var seen = Set(plan.lifts)
+        return slots(plan.focus,plan.muscles).flatMap { $0 }.filter { seen.insert($0).inserted }
+    }
+    // Three sets each, with about 38 seconds of work per set.
+    func minutes(_ count: Int) -> Int {
+        max(5,Int((Double(count*3*(rest+38))/300).rounded())*5)
+    }
+
+    private func lastTrained(_ muscles: [String]) -> Date {
+        let session = history.last { session in
+            session.sets.contains { !$0.value.isEmpty && muscles.contains(lift($0.key).muscle) }
+        }
+        return session.map { Calendar.current.startOfDay(for:$0.started) } ?? .distantPast
+    }
+    // The part of the body rested longest. Equal rest everywhere means full body.
+    var suggestedFocus: String {
+        let days = parts.map { lastTrained($0.muscles) }
+        let oldest = days.min() ?? .distantPast
+        if days.allSatisfy({ $0 == oldest }) { return "Full body" }
+        if days[0] == oldest && days[1] == oldest { return "Upper" }
+        return parts[days.firstIndex(of:oldest) ?? 0].name
+    }
+    var suggestedPlan: Plan { plan(suggestedFocus) }
+    func status(_ focus: String, _ now: Date) -> String {
+        let names = focus == "Full body" ? ["Push","Pull","Lower"] : focus == "Upper" ? ["Push","Pull"] : [focus]
+        let trained = parts.filter { names.contains($0.name) }.map { (words:$0.words,day:lastTrained($0.muscles)) }
+        guard let latest = trained.map({ $0.day }).max(), latest > .distantPast else {
+            return focus == "Full body" ? "Every muscle group in one workout." : "Not trained yet."
+        }
+        let cal = Calendar.current
+        let days = max(0,cal.dateComponents([.day],from:latest,to:cal.startOfDay(for:now)).day ?? 0)
+        let ago = days == 0 ? "today" : days == 1 ? "yesterday" : String(days) + " days ago"
+        let recent = trained.filter { $0.day == latest }
+        if recent.count == trained.count { return "Last trained " + ago + "." }
+        return "You trained " + recent.map { $0.words }.joined(separator:" and ") + " " + ago + "."
+    }
 }

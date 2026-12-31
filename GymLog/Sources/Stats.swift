@@ -291,6 +291,7 @@ extension GymLog {
     }
     func discard() {
         book.active = nil
+        suggest()
         go("Train")
     }
     func saveWorkout() {
@@ -303,6 +304,7 @@ extension GymLog {
         savedIndex = sessionIndex
         go("Summary")
         book.active = nil
+        suggest()
     }
     @ViewBuilder var confirmation: some View {
         #if os(iOS)
