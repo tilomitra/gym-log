@@ -65,6 +65,9 @@ extension GymLog {
             }
             #if os(iOS)
             .scrollClipDisabled()
+            .onChange(of:plan.focus) { withAnimation(spring) { reader.scrollTo(plan.focus) } }
+            #else
+            .onChange(of:plan.focus) { focus in reader.scrollTo(focus) }
             #endif
             .onAppear { reader.scrollTo(plan.focus) }
         }
@@ -73,7 +76,7 @@ extension GymLog {
         let on = plan.focus == focus
         return Button { chooseFocus(focus) } label: {
             text(focus,15,.medium,on ? base : ink)
-                .padding(.horizontal,14).frame(height:44)
+                .padding(.horizontal,12).frame(height:44)
                 .background(on ? ink : Color.clear).clipShape(Capsule())
                 .overlay(Capsule().stroke(on ? Color.clear : edge,lineWidth:1))
                 .contentShape(Capsule())
