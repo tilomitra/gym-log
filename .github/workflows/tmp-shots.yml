@@ -22,8 +22,6 @@ jobs:
             SIMCTL_CHILD_SHOT=$s xcrun simctl launch "$id" com.gymlog.carbon >/dev/null
             sleep 7
             xcrun simctl io "$id" screenshot "shots/$s.png"
-            sips -Z 1300 "shots/$s.png" >/dev/null
+            sips -Z 1100 -s format jpeg -s formatOptions 70 "shots/$s.png" --out "shots/$s.jpg" >/dev/null
+            echo "SHOT $s"; base64 -b 4000 -i "shots/$s.jpg" | sed 's/^/B64 /'
           done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: shots, path: shots}
