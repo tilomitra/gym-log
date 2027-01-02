@@ -6,7 +6,7 @@ resources=GymLog/Resources
 mkdir -p "$out" "$resources/Thumbnails"
 encode_only=false
 if [[ ${1:-} == --encode-only ]]; then encode_only=true; shift; fi
-if [[ $# -eq 0 ]]; then set -- chest leg row ham shoulder curl crunch lat incline hip dip fly calf hack rdl extension bench lateral hammer squat deadlift barbench bentrow chestrow overhead split; fi
+if [[ $# -eq 0 ]]; then set -- chest leg row ham shoulder curl crunch lat incline hip dip fly calf hack rdl extension bench lateral hammer squat deadlift barbench bentrow chestrow overhead split stretchfold stretchquad stretchsquat stretchhip stretchdog stretchcat stretchthread stretchbutterfly stretchwide stretchfour stretchchild; fi
 if ! $encode_only; then blender -b -t 4 -P design/v3/studio.py -- app "$@"; fi
 for lift in "$@"; do
   for i in 0{0..9} 1{0..8}; do test -s "$out/$lift$i.png"; done

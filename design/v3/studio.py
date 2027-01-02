@@ -64,15 +64,15 @@ if 'app' in opts:
     for i in (range(19) if not selected or 'chest' in selected else []):
         pose(i/36)
         frame('chest',i)
-    __file__=str(root/'guides.py')
-    exec((root/'guides.py').read_text().split('args=sys.argv')[0])
+    __file__=str(root/'stretches.py')
+    exec((root/'stretches.py').read_text())
     studio()
     appStudio()
     fixed=set(b.data.objects)
-    for m in guides:
+    for m in guides+stretches:
         if selected and m not in selected:continue
         for i in range(19):
-            scene(m,.5-.5*cos(pi*i/18))
+            (stretch if m in stretches else scene)(m,.5-.5*cos(pi*i/18))
             frame(m,i)
         for mesh in list(b.data.meshes):
             if not mesh.users:b.data.meshes.remove(mesh)
@@ -81,10 +81,10 @@ elif 'loop' in opts:
         pose(i/48);export('p%02d'%i,480,7)
 else:
     pose(.34);export('press',720,24)
-    __file__=str(root/'guides.py')
-    exec((root/'guides.py').read_text().split('args=sys.argv')[0])
+    __file__=str(root/'stretches.py')
+    exec((root/'stretches.py').read_text())
     studio()
     fixed=set(b.data.objects)
-    for m in guides:
-        scene(m,.58)
+    for m in guides+stretches:
+        (stretch if m in stretches else scene)(m,.58)
         export(m,340 if m not in ('leg','row','curl') else 480,9)

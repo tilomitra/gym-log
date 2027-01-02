@@ -17,12 +17,12 @@ struct MediaChecks {
     static func main() async throws {
         let app = URL(fileURLWithPath: CommandLine.arguments[1])
         let guide = CGSize(width:1200, height:1200)
-        for lift in library {
-            let poster = lift.id + ".png"
+        for id in library.map({ $0.id }) + StretchSession.media {
+            let poster = id + ".png"
             checkImage(app.appendingPathComponent(poster), minimum:guide)
             checkImage(app.appendingPathComponent("Thumbnails/" + poster), minimum:CGSize(width:192, height:192))
             for suffix in ["", "Light"] {
-                let name = lift.id + suffix + ".mp4"
+                let name = id + suffix + ".mp4"
                 let asset = AVURLAsset(url:app.appendingPathComponent(name))
                 let tracks = try await asset.loadTracks(withMediaType:.video)
                 let audio = try await asset.loadTracks(withMediaType:.audio)
@@ -36,6 +36,6 @@ struct MediaChecks {
         checkImage(app.appendingPathComponent("award.png"), minimum:CGSize(width:612,height:612))
         checkImage(app.appendingPathComponent("plate.png"), minimum:CGSize(width:1179,height:1179))
         checkImage(app.appendingPathComponent("cover.png"), minimum:CGSize(width:1200,height:1200), square:false)
-        print("Verified bundled artwork, thumbnails and both video themes for \(library.count) exercises")
+        print("Verified bundled artwork, thumbnails and both video themes for \(library.count) exercises and \(StretchSession.media.count) stretches")
     }
 }

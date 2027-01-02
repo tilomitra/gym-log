@@ -591,3 +591,77 @@ extension Logbook {
         return "You trained " + recent.map { $0.words }.joined(separator:" and ") + " " + ago + "."
     }
 }
+
+// MARK: Stretching
+
+struct Stretch: Equatable {
+    // Names the media files. The video shows the right side, and the app mirrors it for the left.
+    let id: String
+    let name: String
+    let side: String
+    let area: String
+    let cue: String
+}
+
+// A guided routine without sets or weights, so it is never part of the log.
+struct StretchSession: Equatable {
+    // Seconds for each hold, including a few to move into position. Fifteen holds make ten minutes.
+    static let hold = 40
+    static let steps: [Stretch] = [
+        each("stretchfold","Chest-opening fold","Chest and hamstrings","Clasp your hands behind your back. Fold forward from your hips with soft knees and let your arms float up."),
+        sides("stretchquad","Standing quad stretch","Quads","Hold your foot behind you with your knees together. Tuck your hips under. Touch a wall for balance."),
+        each("stretchsquat","Deep squat hold","Hips and ankles","Sit low with your feet wide and your heels down. Press your knees out gently with your elbows."),
+        sides("stretchhip","Kneeling hip flexor stretch","Front of the hip, side of the body","Kneel with the other foot in front. Squeeze your glute, shift forward and reach up with the arm on the kneeling side."),
+        each("stretchdog","Downward dog","Calves, hamstrings and shoulders","From hands and knees, lift your hips up and back. Press your chest toward your thighs and bend one knee, then the other."),
+        each("stretchcat","Cat-cow","Spine","On hands and knees, round your back as you breathe out. Let your belly drop as you breathe in."),
+        sides("stretchthread","Thread the needle","Upper back and shoulders","On hands and knees, slide this arm under your chest, palm up. Rest your shoulder and head on the floor."),
+        each("stretchbutterfly","Butterfly stretch","Inner thighs","Sit tall with the soles of your feet together. Let your knees drop and lean forward from your hips."),
+        each("stretchwide","Wide-leg forward fold","Inner thighs and hamstrings","Sit with your legs wide and your toes up. Walk your hands forward with a long back."),
+        sides("stretchfour","Figure four stretch","Glutes and outer hip","Lie on your back. Cross this ankle over the other knee and pull that thigh toward your chest."),
+        each("stretchchild","Child’s pose","Back, hips and shoulders","Kneel with your knees wide and sit back on your heels. Reach your arms forward and breathe slowly.")
+    ].flatMap { $0 }
+    static let length = steps.count * hold
+    static let media = steps.filter { $0.side != "Left side" }.map { $0.id }
+    private static func each(_ id: String, _ name: String, _ area: String, _ cue: String) -> [Stretch] {
+        [Stretch(id:id,name:name,side:"",area:area,cue:cue)]
+    }
+    private static func sides(_ id: String, _ name: String, _ area: String, _ cue: String) -> [Stretch] {
+        ["Left side","Right side"].map { Stretch(id:id,name:name,side:$0,area:area,cue:cue) }
+    }
+
+    // Seconds done before the clock last started. The clock is paused while `since` is nil.
+    var done = 0
+    var since: Date?
+
+    func seconds(at now: Date) -> Int {
+        // A timer tick can land a hair before the whole second.
+        let run = since.map { max(0,Int(now.timeIntervalSince($0) + 0.05)) } ?? 0
+        return min(Self.length,done + run)
+    }
+    func secondsLeft(at now: Date) -> Int { Self.length - seconds(at:now) }
+    // Nil once every hold is done.
+    func step(at now: Date) -> Int? {
+        let index = seconds(at:now) / Self.hold
+        return index < Self.steps.count ? index : nil
+    }
+    func holdLeft(at now: Date) -> Int {
+        step(at:now) == nil ? 0 : Self.hold - seconds(at:now) % Self.hold
+    }
+    mutating func pause(at now: Date) {
+        done = seconds(at:now)
+        since = nil
+    }
+    mutating func toggle(at now: Date) {
+        if since == nil { since = now } else { pause(at:now) }
+    }
+    mutating func skip(at now: Date) { move(to:(seconds(at:now) / Self.hold + 1) * Self.hold,at:now) }
+    // Starts this hold again, or goes to the one before during the first seconds.
+    mutating func back(at now: Date) {
+        let current = seconds(at:now)
+        move(to:((current - 3) / Self.hold) * Self.hold,at:now)
+    }
+    private mutating func move(to second: Int, at now: Date) {
+        done = min(Self.length,max(0,second))
+        if since != nil { since = now }
+    }
+}

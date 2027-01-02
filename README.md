@@ -23,6 +23,7 @@ Log a set in one tap, rest, and see what you lifted last time.
 - **Fast logging.** Weight and reps start from the same set last time. Adjust with the steppers or type a value, then log it.
 - **Rest timer.** Starts after each set. Pause it, add or remove 15 seconds, or skip it.
 - **A workout for any day.** Pick Full body, Upper, Lower, Push or Pull and get a complete workout at once, led by the muscles you rested longest. Change its length, shuffle it, swap any exercise, choose your own muscles, or start from an empty list.
+- **Ten minutes of stretching.** A guided, bodyweight session for your hips, legs and full body. Each stretch has a looping 3D demonstration. The timer moves from one stretch to the next and your iPhone vibrates at each change.
 - **26 exercises, all animated.** Machines, dumbbells and the main barbell lifts. Each has a looping 3D demonstration, three technique cues and room for your setup notes. Add custom exercises for anything else.
 - **Records.** A new max weight turns red as soon as you log it, and again in the workout recap.
 - **Fix mistakes later.** Tap any set in a past workout to correct it. Add or delete sets and exercises, and undo the last change.

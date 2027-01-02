@@ -42,6 +42,8 @@ struct GymLog: View {
     @State var plan = Logbook.load().suggestedPlan
     @State var planNote = ""
     @State var swapping: Int?
+    // The stretching session, running or paused.
+    @State var stretch: StretchSession?
     @State var picked: [String] = []
     @State var guideID = "chest"
     @State var back = "Train"
@@ -110,7 +112,7 @@ struct GymLog: View {
     func isModal(_ target: String) -> Bool {
         ["Settings","Swap","Muscles","Guide","Select","Adjust","Exercises","Finish","Discard","Delete"].contains(target)
     }
-    func isCover(_ target: String) -> Bool { ["Workout","Rest","Summary"].contains(target) }
+    func isCover(_ target: String) -> Bool { ["Workout","Rest","Summary","Stretch"].contains(target) }
     func go(_ target: String) {
         error = ""
         date = Date()
@@ -125,6 +127,7 @@ struct GymLog: View {
         if tabs.contains(target) { tab = target }
         if !isModal(target) { root = target }
         if root != "Details" { past = nil; undo = nil }
+        if root != "Stretch" { leaveStretch() }
         page = target
     }
 
@@ -171,6 +174,8 @@ struct GymLog: View {
             }
             .onChange(of:applicationPhase) { _, phase in
                 if phase == .active { date = Date(); syncHealth() }
+                // Nothing can signal the next stretch from the background.
+                if phase == .background { stretch?.pause(at:Date()) }
             }
     }
     @ViewBuilder var tabView: some View {
@@ -253,6 +258,7 @@ struct GymLog: View {
                 ScrollView {
                     Group {
                         if root == "Rest" { recovery(bounds.size.height).transition(.blurReplace) }
+                        else if root == "Stretch" { stretching(bounds.size.height,bounds.size.width).transition(.blurReplace) }
                         else if root == "Summary" { celebration.transition(.blurReplace) }
                         else if book.active != nil { logger(bounds.size.height,bounds.size.width).transition(.blurReplace) }
                     }
@@ -272,6 +278,10 @@ struct GymLog: View {
                         Button("Done",systemImage:"xmark") { go("Train") }
                     }
                     ToolbarItem(placement:.topBarTrailing) { shareButton }
+                } else if root == "Stretch" {
+                    ToolbarItem(placement:.cancellationAction) {
+                        Button("Close stretching",systemImage:"xmark") { go("Train") }
+                    }
                 } else {
                     ToolbarItem(placement:.cancellationAction) {
                         Button("Minimize workout",systemImage:"chevron.down") { go(tab) }
@@ -369,6 +379,7 @@ struct GymLog: View {
                     VStack(alignment:.leading,spacing:22) {
                         if page == "Workout" { workoutHeader; logger(bounds.size.height-70,bounds.size.width) }
                         else if page == "Rest" { workoutHeader; recovery(bounds.size.height-70) }
+                        else if page == "Stretch" { header("Stretch") { go("Train") }; stretching(bounds.size.height-98,bounds.size.width) }
                         else { content }
                     }
                     .padding(.horizontal,20)
@@ -544,6 +555,7 @@ struct GymLog: View {
             focusBar
             panel
             planList
+            stretchRow
         } else {
             panel
             activeList
