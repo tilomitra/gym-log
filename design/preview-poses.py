@@ -43,10 +43,12 @@ def export(name,fn):
         pack()
     file.write('            ][frame]\n')
 export('chest',lambda u:pose(math.acos(1-2*u)/(2*pi)))
-__file__=str(Path('design/guides.py').resolve())
-exec(Path(__file__).read_text().split('args=sys.argv')[0])
+__file__=str(Path('design/stretches.py').resolve())
+exec(Path(__file__).read_text())
 for move in guides:
     export(move,lambda u:scene(move,u))
+for move in stretches:
+    export(move,lambda u:stretch(move,u))
 file.write('''        default: return ""
         }
     }
