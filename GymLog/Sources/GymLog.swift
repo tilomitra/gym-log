@@ -258,7 +258,7 @@ struct GymLog: View {
                 ScrollView {
                     Group {
                         if root == "Rest" { recovery(bounds.size.height).transition(.blurReplace) }
-                        else if root == "Stretch" { stretching(bounds.size.height).transition(.blurReplace) }
+                        else if root == "Stretch" { stretching(bounds.size.height,bounds.size.width).transition(.blurReplace) }
                         else if root == "Summary" { celebration.transition(.blurReplace) }
                         else if book.active != nil { logger(bounds.size.height,bounds.size.width).transition(.blurReplace) }
                     }
@@ -379,7 +379,7 @@ struct GymLog: View {
                     VStack(alignment:.leading,spacing:22) {
                         if page == "Workout" { workoutHeader; logger(bounds.size.height-70,bounds.size.width) }
                         else if page == "Rest" { workoutHeader; recovery(bounds.size.height-70) }
-                        else if page == "Stretch" { header("Stretch") { go("Train") }; stretching(bounds.size.height-98) }
+                        else if page == "Stretch" { header("Stretch") { go("Train") }; stretching(bounds.size.height-98,bounds.size.width) }
                         else { content }
                     }
                     .padding(.horizontal,20)

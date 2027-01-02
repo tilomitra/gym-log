@@ -359,6 +359,7 @@ precondition(synced.healthRemovals == nil)
 // Stretching lasts ten minutes, pauses, and moves by whole holds.
 precondition(StretchSession.length == 600)
 precondition(StretchSession.steps.filter { $0.side == "Left side" }.count == StretchSession.steps.filter { $0.side == "Right side" }.count)
+precondition(StretchSession.media.count == 11 && Set(StretchSession.media + library.map { $0.id }).count == 11 + library.count)
 let mat = Date(timeIntervalSince1970:1_000)
 var limber = StretchSession(since:mat)
 precondition(limber.step(at:mat) == 0 && limber.holdLeft(at:mat) == 40 && limber.secondsLeft(at:mat) == 600)

@@ -69,25 +69,22 @@ extension GymLog {
             Button {
                 withAnimation(spring) { book.active?.toggleRest(at:Date()) }
             } label: {
-                ring(diameter,portion,record ? red : ink,clock(seconds),seconds == 0 ? "Ready" : paused ? "Paused" : "Rest")
+                ZStack {
+                    Circle().stroke(edge,lineWidth:5)
+                    Circle().trim(from:0,to:CGFloat(min(1,portion)))
+                        .stroke(record ? red : ink,style:StrokeStyle(lineWidth:5,lineCap:.round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(spring,value:portion)
+                    VStack(spacing:2) {
+                        figure(clock(seconds),diameter*0.27,.light).animation(spring,value:seconds)
+                        text(seconds == 0 ? "Ready" : paused ? "Paused" : "Rest",15,.regular,muted)
+                    }
+                }.padding(3).frame(width:diameter,height:diameter).contentShape(Circle())
             }.disabled(seconds == 0)
             .accessibilityLabel(seconds == 0 ? "Rest complete" : (paused ? "Resume rest " : "Pause rest ") + clock(seconds))
             #if os(iOS)
             .sensoryFeedback(.success,trigger:seconds == 0) { _, ready in ready }
             #endif
         }
-    }
-    func ring(_ diameter: CGFloat, _ portion: Double, _ color: Color, _ time: String, _ label: String) -> some View {
-        ZStack {
-            Circle().stroke(edge,lineWidth:5)
-            Circle().trim(from:0,to:CGFloat(min(1,portion)))
-                .stroke(color,style:StrokeStyle(lineWidth:5,lineCap:.round))
-                .rotationEffect(.degrees(-90))
-                .animation(spring,value:portion)
-            VStack(spacing:2) {
-                figure(time,diameter*0.27,.light).animation(spring,value:time)
-                text(label,15,.regular,muted)
-            }
-        }.padding(3).frame(width:diameter,height:diameter).contentShape(Circle())
     }
 }
