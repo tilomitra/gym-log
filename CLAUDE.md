@@ -37,17 +37,19 @@ There is no XCTest target or linter. `Tests/main.swift` is a top-level script of
 
 **Model: `Log.swift`.** Foundation only; keep SwiftUI/UIKit out so the tests still compile. It holds the exercise `library`, `Workout`, `Logbook`, the workout generator (`Plan`) and formatting helpers. Rest-timer methods take the current time as a parameter (`at: now`) for testability.
 
-**UI: one `GymLog` view.** Declared in `GymLog.swift` with all `@State`, theme colors and shared components (`text`, `figure`, `primary`, `quiet`, `circle`, `segment`). `Train.swift` (building a workout), `Workout.swift`, `Rest.swift`, `Stats.swift` and `Health.swift` add screens and actions as `extension GymLog`.
+**UI: one `GymLog` view.** Declared in `GymLog.swift` with all `@State`, theme colors and shared components (`text`, `figure`, `primary`, `quiet`, `circle`, `segment`). `Train.swift` (building a workout), `Workout.swift`, `Rest.swift`, `Stretch.swift`, `Stats.swift` and `Health.swift` add screens and actions as `extension GymLog`.
 
 **Navigation (iOS).** `go("...")` is the only way to move. `page` is the visible destination, `root` the screen under any sheet or alert, and `tab` the selected tab. Native containers are derived from these:
 - Tabs (`Train`, `Progress`, `History`, `Library`) are a system `TabView`, each with its own `NavigationStack`. `Library` is the search tab. `Details` is pushed on the current tab.
-- `isCover` pages (`Workout`, `Rest`, `Summary`) share one full-screen cover with a zoom transition. A workout in progress shows in the tab bar's bottom accessory.
+- `isCover` pages (`Workout`, `Rest`, `Summary`, `Stretch`) share one full-screen cover with a zoom transition. A workout in progress shows in the tab bar's bottom accessory.
 - `isModal` pages are sheets, except `Delete` and `Discard`, which are confirmation dialogs. A new one needs entries in `isModal` and `sheetContent`.
 - Opening a cover from a sheet over the tabs goes through `pending`, because the sheet has to finish closing first.
 
 **Look.** Black, white and gray, plus one cobalt `accent` used only for the muscle map in Progress > Muscles (with its `MuscleScan` entrance on iOS) and the scale under it. The female figure (`Logbook.female`) is the male paths reshaped by `feminine` in `Anatomy.swift`, plus its own chest and bun. Weights regular and medium only, at most one filled panel per screen. `red` means a new record or a destructive action, nothing else. Records come from `Logbook.isRecord` during a workout and `freshRecords` afterwards, which clears once another workout is saved. `Media.swift` recolors the demo videos at playback so their encoded backdrop matches `base`; change both together.
 
 **Generated workouts.** Train always shows a ready `Plan`, held in `@State` and never saved. A focus is an ordered list of `places`, each a pool of exercise ids; `choose` fills a place with the exercise done longest ago, so the result depends only on the history and `turn` (Shuffle). An item with `mine` was picked by hand and survives Shuffle. `suggestedFocus` compares when push, pull and leg muscles were last trained, not workout names, so older `Full Body A`/`B` sessions still count. The widgets show the same `suggestedPlan`.
+
+**Stretching.** `StretchSession` in `Log.swift` is a fixed list of holds on one clock. It is held in `@State`, never saved, and does not count toward history, the weekly goal or Apple Health. Leaving the screen or the app pauses it. Train offers it only while no workout is in progress. Keep `length` at 600 seconds when you change `steps`; the tests check it.
 
 **Editing past workouts.** Workout details has no edit mode. Tapping a set opens the workout’s own steppers and keypad under it. These read and write `working`, which is the set in `past` (a finished workout) or else `draft` (the next set to log). Changes are saved at once. `undo` keeps the lifts and sets from before the last change until you leave Details, and restores only those.
 
