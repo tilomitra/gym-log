@@ -1,0 +1,98 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "automatic-gradient": "extended-srgb:0.96863,0.97255,0.98824,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "extended-srgb:0.02745,0.02745,0.05882,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Red",
+      "layers": [
+        {
+          "name": "Red",
+          "image-name": "Red.svg"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.66
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true
+    },
+    {
+      "name": "Silver",
+      "layers": [
+        {
+          "name": "Silver",
+          "image-name": "Silver.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "extended-srgb:0.08500,0.09000,0.11500,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": null
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.72
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true
+    },
+    {
+      "name": "Handle",
+      "layers": [
+        {
+          "name": "Handle",
+          "image-name": "Handle.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "extended-srgb:0.19000,0.20000,0.23000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": null
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.36
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

@@ -260,7 +260,7 @@ objects = {
 000000000000000000000046 = { isa = PBXBuildFile; fileRef = 000000000000000000000045; };
 000000000000000000000047 = { isa = PBXFileReference; lastKnownFileType = image.png; path = "GymLog/Resources/shoulder.png"; sourceTree = "<group>"; };
 000000000000000000000048 = { isa = PBXBuildFile; fileRef = 000000000000000000000047; };
-000000000000000000000049 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "GymLog/Assets.xcassets"; sourceTree = "<group>"; };
+000000000000000000000049 = { isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = "GymLog/AppIcon.icon"; sourceTree = "<group>"; };
 00000000000000000000004A = { isa = PBXBuildFile; fileRef = 000000000000000000000049; };
 00000000000000000000004B = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GymLog/Info.plist"; sourceTree = "<group>"; };
 00000000000000000000004C = { isa = PBXFileReference; explicitFileType = wrapper.application; path = GymLog.app; sourceTree = BUILT_PRODUCTS_DIR; };

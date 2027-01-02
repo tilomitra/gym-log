@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="screenshots/readme/icon.png" width="112" alt="Gym Log app icon">
+<picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/icon-dark.png"><img src="screenshots/readme/icon.png" width="112" alt="Gym Log app icon"></picture>
 
 # Gym Log
 
